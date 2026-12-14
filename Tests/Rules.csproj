@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Counter\**\*.cs" />
+    <Compile Include="..\Duel.cs" Link="Duel.cs" />
+    <Compile Include="..\Cellar.cs;..\FemmeRules.cs;..\Souls.cs" />
+    <Compile Include="..\Progression.cs;..\FemmeVoice.cs;..\FemmeLines.cs;..\CounterNotes.cs" />
+    <Compile Include="..\Jump.cs" Link="Jump.cs" />
+    <Compile Include="..\ShopLayout.cs" />
+    <Compile Include="..\Glassware.cs" Link="Glassware.cs" Condition="Exists('..\Glassware.cs')" />
+  </ItemGroup>
+</Project>
