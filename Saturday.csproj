@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>SaturdayTrick</AssemblyName>
+    <RootNamespace>SaturdayTrick</RootNamespace>
+    <Version>1.6.1</Version>
+    <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProjectDirectory)\..\..</GameDir>
+    <Managed>$(GameDir)\Probably Stolen_Data\Managed</Managed>
+    <InstallDir>$(GameDir)\Mods\PUKEY_GODDESS_SHOT_TRICK</InstallDir>
+    <NuGetAudit>false</NuGetAudit>
+    <DebugType>none</DebugType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Reference Include="$(Managed)\UnityEngine.InputLegacyModule.dll"><Private>false</Private></Reference>
+    <Reference Include="$(Managed)\Unity.Localization.dll"><Private>false</Private></Reference>
+    <Reference Include="$(Managed)\UnityEngine.Physics2DModule.dll;$(Managed)\UnityEngine.PhysicsModule.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\UnityEngine.dll;$(Managed)\UnityEngine.CoreModule.dll;$(Managed)\UnityEngine.UI.dll;$(Managed)\UnityEngine.UIModule.dll;$(Managed)\UnityEngine.TextRenderingModule.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\UnityEngine.AudioModule.dll;$(Managed)\UnityEngine.TextCoreFontEngineModule.dll;$(Managed)\UnityEngine.TextCoreTextEngineModule.dll">
+      <Private>false</Private>
+    </Reference>
+    <Content Include="manifest.xml;Textures\**\*.png;Sounds\*.wav;README.md" />
+  </ItemGroup>
+  <Target Name="Install" DependsOnTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(InstallDir)" />
+    <Copy SourceFiles="@(Content)" DestinationFiles="@(Content->'$(InstallDir)\%(Identity)')" />
+  </Target>
+</Project>

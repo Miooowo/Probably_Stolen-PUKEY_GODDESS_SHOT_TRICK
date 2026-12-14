@@ -1,0 +1,323 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+using static SaturdayTrick.DuelReadout;
+
+namespace SaturdayTrick
+{
+    // The inventory scans every raycast hit for a TreeNodeRender, including
+    // hits behind ordinary UI graphics. Reject those hits at the inventory root.
+    public sealed class CounterInputFilter : MonoBehaviour, ICanvasRaycastFilter
+    {
+        internal RectTransform modal, card;
+        internal RectTransform[] targets;
+        internal Canvas surface;
+        internal int suppressUntil=-1;
+        internal bool shopOnly;
+
+        public bool IsRaycastLocationValid(Vector2 point, Camera eventCamera)
+        {
+            if(shopOnly && SoulInput.YieldToMenu())return true;
+            if(Time.frameCount<=suppressUntil)return false;
+            if (modal != null && modal.gameObject.activeInHierarchy) return false;
+            if (surface == null) return true;
+            var cam = surface.renderMode == RenderMode.ScreenSpaceOverlay ? null : surface.worldCamera;
+            if(targets!=null)foreach(var t in targets)
+                if(t!=null && t.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(t,point,cam))
+                    return false;
+            return card == null || !card.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(card,point,cam);
+        }
+    }
+
+    public sealed class CounterSurface : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler
+    {
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData data)
+        {
+            if (OverlayHandler.current != null) OverlayHandler.current.HideTooltip();
+        }
+    }
+
+    internal sealed class ChallengePanel
+    {
+        private CounterInputFilter filter;
+        private Canvas surface;
+        private RectTransform canvas, panel, veil, intro, leader, summary;
+        private TextMeshProUGUI title, body, totals, payout, subtitle;
+        private readonly TextMeshProUGUI[] names = new TextMeshProUGUI[3];
+        private Vector2 origin;
+        private bool showIntro, present;
+        private Texture2D paper, brush;
+        private Button ok;
+        private Duel coin;
+        private float offset;
+        private static readonly Color Ink = new Color32(27,15,28,255);
+        private static readonly Color Pink = new Color32(255,60,158,255);
+        private static readonly Color Chalk = new Color32(251,241,247,255);
+
+        private TextMeshProUGUI Type(Transform parent, string name, float x, float y, float w, float h,
+            float pt, Color color, bool left = false)
+        {
+            var t = Child(parent,name,x,y,w,h).gameObject.AddComponent<TextMeshProUGUI>();
+            var f = FontLoader.Instance;
+            if (f != null && f.simplifiedChineseFont != null) t.font = f.simplifiedChineseFont;
+            t.raycastTarget = false;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = Mathf.Min(pt, 13);
+            t.fontSizeMax = pt;
+            t.fontSize = pt;
+            t.enableWordWrapping = false;
+            t.alignment = left ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
+            t.color = color;
+            return t;
+        }
+
+        // Reproducible ragged paper and broad brush strokes. No shared Unity
+        // random state, no extra external font, and no per-frame texture work.
+        internal static Texture2D Surface(bool band)
+        {
+            const int w=640;
+            int h = band ? 40 : 180;
+            var px = new Color32[w*h];
+            var r = new System.Random(812);
+            int l=0, right=0;
+            for (int y=0;y<h;y++)
+            {
+                if (y%3==0)
+                {
+                    l = band ? r.Next(38) : r.Next(3);
+                    right = band ? r.Next(38) : r.Next(3);
+                }
+                for (int x=0;x<w;x++)
+                {
+                    int u = Math.Min(x,w-1-x);
+                    int v = Math.Min(y,h-1-y);
+                    int edge = Math.Min(x-l,w-1-x-right);
+                    if (band)
+                    {
+                        if (edge>=0 && v>=r.Next(2)) px[y*w+x]=new Color32(255,255,255,(byte)(248-r.Next(10)));
+                        continue;
+                    }
+                    int nick = (x+97*(y>h/2?1:0))%149;
+                    float dist = Mathf.Min(edge, v-(nick<8?8-nick:0),u+v-7);
+                    if (dist<0) continue;
+                    float noise = Mathf.PerlinNoise(x*.018f,y*.031f);
+                    int tone = (int)(12+21*(1f-(float)y/h)+14*noise+r.Next(4));
+                    px[y*w+x]=dist<1.6f ? new Color32(172,144,157,200) :
+                        new Color32((byte)(tone+6),(byte)tone,(byte)(tone+8),237);
+                }
+            }
+            var tex = new Texture2D(w,h,TextureFormat.RGBA32,false)
+                { name=band?"PGST.Brush":"PGST.Paper", filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply(false,true);
+            return tex;
+        }
+
+        private RawImage Paint(RectTransform rect, Texture2D tex, Color color)
+        {
+            var image = rect.gameObject.AddComponent<RawImage>();
+            image.raycastTarget = false;
+            image.texture = tex;
+            image.color = color;
+            return image;
+        }
+
+        internal void Build(RectTransform parent, Action accept)
+        {
+            canvas = parent;
+            leader = DialogUIManager.Instance.dialogChoiceBubbles[0].transform as RectTransform;
+            if (leader != null) origin = leader.anchoredPosition;
+            paper = Surface(false);
+            brush = Surface(true);
+            panel = Child(canvas,"PGST.Challenge",0,0,608,152);
+            surface = canvas.GetComponent<Canvas>();
+            Paint(panel,paper,Color.white).raycastTarget = true;
+            panel.gameObject.AddComponent<StoreUI>();
+            panel.gameObject.AddComponent<CounterSurface>();
+            Paint(Child(panel,"Rose stroke",0,44,352,29),brush,new Color32(255,28,137,255));
+            title = Type(panel,"Title",0,44,298,31,21,Ink);
+            title.fontStyle = FontStyles.Bold;
+            body = Type(panel,"Rule",0,-18,548,86,21,Chalk,true);
+            summary = Child(panel,"Bonus",0,0,608,152);
+            for (int i=0;i<3;i++)
+                names[i] = Type(summary,"Bottle "+i,(i-1)*188,7,183,32,19,Chalk);
+            Paint(Child(summary,"Line",0,-12,551,1),brush,new Color32(255,214,228,103));
+            totals = Type(summary,"Math",-69,-40,412,40,19,Chalk,true);
+            payout = Type(summary,"Credits",202,-39,140,51,34,Chalk);
+            payout.fontStyle = FontStyles.Bold;
+            subtitle = Type(panel,"Caption",0,-46,548,36,19,Chalk,true);
+            veil = Child(canvas,"PGST.FirstVisit",0,0,0,0);
+            veil.anchorMin = Vector2.zero; veil.anchorMax = Vector2.one;
+            veil.offsetMin = veil.offsetMax = Vector2.zero;
+            var dim = veil.gameObject.AddComponent<Image>();
+            dim.color = new Color32(5,1,7,184);
+            dim.raycastTarget = true;
+            veil.gameObject.AddComponent<StoreUI>();
+            veil.gameObject.AddComponent<CounterSurface>();
+            intro = Child(veil,"Invitation",0,0,880,324);
+            Paint(intro,paper,Color.white);
+            Paint(Child(intro,"White stroke",0,96,438,48),brush,Chalk);
+            var heading = Type(intro,"Title",0,96,395,52,26,Ink);
+            heading.fontStyle = FontStyles.Bold;
+            heading.text = "俄罗斯轮盘赌豪饮生存战";
+            var hint = Type(intro,"Help",0,-28,744,174,25,Chalk,true);
+            hint.lineSpacing = 18;
+            hint.text = "从 3 只酒杯中选择你的命运吧。灌醉恶魔，让她吐出灵魂就算你赢；你吐了就算输。\n" +
+                "为了你的灵魂，来为这一杯下注吧！";
+            var button = Child(intro,"OK",0,-209,350,54);
+            var face = Paint(button,brush,Chalk);
+            face.raycastTarget = true;
+            ok = button.gameObject.AddComponent<Button>();
+            ok.targetGraphic = face;
+            var colors = ok.colors;
+            colors.highlightedColor = new Color32(255,105,173,255);
+            colors.pressedColor = Pink;
+            ok.colors = colors;
+            ok.onClick.AddListener(() => accept());
+            var caption = Type(button,"Label",0,0,300,50,31,Ink);
+            caption.text = "OK";
+            caption.fontStyle = FontStyles.Bold;
+            veil.gameObject.SetActive(false);
+        }
+
+        internal void Present(Duel d, bool tutorial, bool hand)
+        {
+            present = d.Phase != Stage.Left;
+            showIntro = tutorial;
+            coin = d.CoinPending ? d : null;
+            bool rule = d.Phase == Stage.Rule;
+            summary.gameObject.SetActive(!hand && !rule);
+            body.gameObject.SetActive(hand || rule);
+            subtitle.gameObject.SetActive(rule);
+            if (!present) return;
+            if (rule)
+            {
+                title.text = "梵诡   " + d.Pending.Name;
+                body.rectTransform.anchoredPosition = new Vector2(0,-3);
+                body.rectTransform.sizeDelta = new Vector2(548,59);
+                body.color = Pink;
+                body.text = d.Pending.Effect;
+                subtitle.text = $"更改规则   {d.RulePrice} 点                       接受   免费";
+            }
+            else if (hand)
+            {
+                title.text = "酒诡   手牌" + (d.Minimum>0 ? "   醉酒度 ≥ "+d.Minimum :
+                    d.Tax>0 ? "   每张 "+d.Tax+" 点" : d.Allowed!=Card.None ? "   限 "+Tricks.Names[(int)d.Allowed] : "");
+                body.rectTransform.anchoredPosition = new Vector2(0,-18);
+                body.rectTransform.sizeDelta = new Vector2(548,88);
+                body.color = Chalk;
+                string lines = "";
+                for(int i=d.HandPage;i<Math.Min(d.Hand.Count,d.HandPage+d.PageSize);i++)
+                {
+                    Card c=d.Hand[i];
+                    lines += (lines.Length>0?"\n":"")+"<color=#FF83B5>"+d.CardLabel(c)+"</color>    "+d.DescribeCard(c);
+                }
+                body.text = lines;
+            }
+            else
+            {
+                bool choosing = d.Phase == Stage.Cups;
+                bool reveal = !choosing && d.Phase != Stage.Bottles;
+                title.text = d.BackRoom ? "超醉   今夜可前往梵的房门" :
+                    d.Phase==Stage.Win && !d.Practice?"胜利":reveal ? "挑战结算" : "挑战加成";
+                for (int i=0;i<3;i++)
+                {
+                    string slot = i==0?"左":i==1?"中":"右";
+                    if (reveal) slot = i==d.MyCup||i==d.FirstCup?(d.Skipped?"碎":"你"):i==d.HerCup||i==d.ExtraCup?"梵":"余";
+                    else if(choosing && i==d.FirstCup)slot="已选";
+                    names[i].text = (reveal || choosing ? slot+"  ":"") +
+                        (d.Visible(i) ? d.VisibleBottle(i).Name+"  <color=#FFDC92><b>"+d.StrengthAt(i)+"</b></color>" : "？");
+                }
+                totals.text = d.LastBonus>0 ? $"挑战 +{d.Reward}    喝吐 +{d.LastBonus}    剧情等级 {d.Story}" :
+                    $"基础 {d.Points}   同类 ×{d.Multiplier}   特殊酒 {d.Specials}   "+(d.Powers.Income==2?"守财奴 ×2":$"剧情等级 {d.Story}");
+                payout.text = "<size=52%><color=#FF75AE>信用点</color></size>  +" + (d.Reward+d.LastBonus);
+            }
+        }
+
+        private void BindInventory()
+        {
+            var windows = RenderHandler.current != null ? RenderHandler.current.windowRootObject : null;
+            if (filter != null && filter.gameObject == windows) return;
+            UnbindInventory();
+            if (windows == null || canvas.IsChildOf(windows.transform)) return;
+            filter = windows.AddComponent<CounterInputFilter>();
+            filter.modal = veil;
+            filter.card = panel;
+            filter.surface = surface;
+        }
+
+        private void UnbindInventory()
+        {
+            if (filter == null) return;
+            filter.modal = filter.card = null;
+            filter.surface = null;
+            Object.Destroy(filter);
+            filter = null;
+        }
+
+        private void Shift(float y)
+        {
+            if (leader == null || Mathf.Approximately(y,offset)) return;
+            // The game's scaler recomputes every following row from the first row.
+            leader.anchoredPosition = origin - new Vector2(0,y);
+            offset = y;
+            DialogUIManager.Instance?.ApplyBubbleScale();
+        }
+
+        internal void Tick(bool paused)
+        {
+            if (canvas == null || panel == null || veil == null) return;
+            bool active = present && !paused;
+            if (panel.gameObject.activeSelf != active) panel.gameObject.SetActive(active);
+            if (veil.gameObject.activeSelf != (active && showIntro))
+            {
+                veil.gameObject.SetActive(active && showIntro);
+                if (active && showIntro && OverlayHandler.current != null)
+                    OverlayHandler.current.HideTooltip();
+            }
+            if (!active) { Shift(0); return; }
+            if(coin!=null && coin.CoinPending)
+            {
+                float rate=coin.CoinLevel==4?1f:10f/(1<<(coin.CoinLevel-1));
+                coin.Heads=(Mathf.FloorToInt(Time.unscaledTime*rate)&1)==0;
+                title.text=coin.Heads?"天堂   水   −3":"地狱   生命之水   +9";
+            }
+            BindInventory();
+            Vector2 size = canvas.rect.size;
+            if (size.y <= 0 || size.x <= 0) return;
+            intro.localScale = Vector3.one * Mathf.Min(size.y/1080f,size.x/1080f);
+            if (showIntro)
+            {
+                ok.interactable = DialogUIManager.Instance.dialogChoiceBubbles[0].gameObject.activeInHierarchy;
+                veil.SetAsLastSibling();
+            }
+            // Bottom of the frame just above the shifted first choice. Use the
+            // actual canvas coordinates, including pillarboxing and UI scale.
+            float top = -.11f * size.y, scale = 1, choiceScale = 2;
+            if (leader != null && leader.parent != null)
+            {
+                var toCanvas = canvas.worldToLocalMatrix * leader.parent.localToWorldMatrix;
+                scale = Mathf.Abs(toCanvas.MultiplyVector(Vector3.up).y);
+                if (scale <= .001f) return;
+                top = canvas.InverseTransformPoint(leader.position).y + offset * scale - canvas.rect.center.y;
+                choiceScale = Mathf.Abs(leader.localScale.y)*scale;
+            }
+            var box = new CounterGeometry(size.x,size.y,top,choiceScale);
+            Shift(box.Drop/scale);
+            panel.localScale = Vector3.one*box.Scale;
+            panel.anchoredPosition = new Vector2(box.X,box.Y);
+        }
+
+        internal void Dispose()
+        {
+            UnbindInventory();
+            Shift(0);
+            if (panel != null) { panel.gameObject.SetActive(false); Object.Destroy(panel.gameObject); }
+            if (veil != null) { veil.gameObject.SetActive(false); Object.Destroy(veil.gameObject); }
+            if (paper != null) Object.Destroy(paper);
+            if (brush != null) Object.Destroy(brush);
+        }
+    }
+}
