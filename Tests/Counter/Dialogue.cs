@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using SaturdayTrick;
+
+public class Locale { public Locale Identifier=>this; public static string current="zh-CN"; public string Code=>current; }
+public static class DirectoryMaster { public static string Item(string name)=>name; }
+public static class Interactable { public static bool isPaused; }
+public class ItemMouseDragHandler { public static ItemMouseDragHandler current=new(); public bool IsDraggingItem; }
+public class Dialogue
+{
+    public const int IMPORTANT_PRIORITY=6;
+    public Action End,Start;
+    public void SetStartAction(Action a){Start=a;}
+    public float endActionDelay;
+    public int priority;
+    public string title,plainText;
+    public Dialogue nextDialogue;
+    public List<(Dialogue reply,Action act,Func<bool> enabled)> choices=new();
+    public Dialogue SetText(string n,string s){title=n;plainText=s;return this;}
+    public void SetEndAction(Action a){End=a;}
+    public void SetNextDialogue(Dialogue d){nextDialogue=d;}
+    public void AddChoice(string item,string x,string y,Dialogue reply,Action act,Func<bool> enabled)
+        =>choices.Add((reply,act,enabled));
+}
+public class DialogUIManager
+{
+    public class Option { public GameObject gameObject = new GameObject("choice"); }
+    public static DialogUIManager Instance=new();
+    public Dialogue currentDialog;
+    public bool HasPausedConversation;
+    public List<Option> dialogChoiceBubbles=new(){new(),new(),new(),new(),new()};
+    public void StartDialogue(Dialogue d){
+        currentDialog=d;
+        d.Start?.Invoke();
+        for (int i=0;i<5;i++) dialogChoiceBubbles[i].gameObject.SetActive(i<d.choices.Count);
+    }
+    public void SelectChoice(int index){
+        if (currentDialog==null || index>=currentDialog.choices.Count) return;
+        var opt=currentDialog.choices[index];
+        if (opt.enabled!=null && !opt.enabled())return;
+        opt.act();
+        currentDialog=currentDialog.choices[index].reply;
+        foreach(var b in dialogChoiceBubbles)b.gameObject.SetActive(false);
+    }
+    public void ContinueConversation()=>StartDialogue(currentDialog.nextDialogue);
+    public void EndConversation()=>currentDialog=null;
+}
+namespace SaturdayTrick
+{
+    class CounterView
+    {
+        public static Action<int> pick;
+        public static Duel model;
+        public static int endings;
+        public static bool clickable;
+        public static Action ok;
+        public static bool intro, cards;
+        public void Build(Sprite reactions,Action<int> action,Action confirm){pick=action;ok=confirm;}
+        public void Dispose(){pick=null;}
+        public static string receipt;
+        public void Present(Duel duel,string note,bool help,bool hand){model=duel;receipt=note;intro=help;cards=hand;}
+        public void Tick(bool paused,bool active,float dt){clickable=active&&!paused;}
+        public static GameObject ShowEnding(Sprite s){if(s==null)throw new Exception("missing");endings++;return new GameObject("art");}
+    }
+}

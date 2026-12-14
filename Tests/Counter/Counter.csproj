@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\SoulInput.cs;..\..\NightReel.cs" />
+    <Compile Include="..\..\ModEntry.cs;..\..\Duel.cs;..\..\TableController.cs" />
+    <Compile Include="..\..\Cellar.cs;..\..\FemmeRules.cs;..\..\Souls.cs;..\..\SoulStore.cs;..\..\NightRoom.cs" />
+    <Compile Include="..\..\Progression.cs;..\..\FemmeVoice.cs;..\..\FemmeLines.cs;..\..\CounterNotes.cs" />
+  </ItemGroup>
+</Project>
