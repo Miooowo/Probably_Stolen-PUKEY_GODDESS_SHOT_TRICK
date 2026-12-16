@@ -104,7 +104,7 @@ public static class ModHelper{
     public const string DEBUG_CATEGORY_SPAWN="Spawn";
     public const string DEBUG_CATEGORY_SPECIAL="Special";
     public static Action special;
-    public static Action demo; public static UnityEngine.Localization.Locale GetCurrentLocale()=>new UnityEngine.Localization.Locale();
+    public static Action demo; public static UnityEngine.Localization.Locale GetCurrentLocale()=>throw new InvalidOperationException("Synchronous locale read is not allowed in this harness.");
     public static int ends,paid,earned;
     public static readonly Dictionary<string,Func<(string title,string line)>> endings=new();
     public static string triggered;

@@ -1,5 +1,7 @@
 using System;
+using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -32,7 +34,10 @@ namespace SaturdayTrick
         private GameObject endingPicture;
         private TableController open;
         private bool enabled;
+        private string gameLocaleCode;
+        private int localeGeneration;
         private ModLog log;
+        private readonly WebpTextures webpTextures = new WebpTextures();
 
         private static string XPFile(Progression rules) => "xp-" + rules.Mode + ".txt";
         private static string XPKey(Progression rules) => "duel.xp." + rules.Mode;
@@ -78,7 +83,7 @@ namespace SaturdayTrick
             language = cfg.Define("language", Loc.Auto, "PGST", () => Loc.T("语言"),
                 new[] { Loc.Auto, Loc.Simplified, Loc.Traditional, Loc.English },
                 () => Loc.T("自动跟随游戏语言。手动选择后固定使用该语言，选择 Auto 恢复跟随。"));
-            RefreshLanguage();
+            ApplyLanguage(gameLocaleCode);
             fee = cfg.Define("change", 20, "PGST", () => Loc.T("再次换酒的费用"), 1, 1000,
                 () => Loc.T("每次来访第一次免费，之后每次支付这个金额。"));
             bonus = cfg.Define("bonus", 120, "PGST", () => Loc.T("每次把梵·醺儿喝吐的奖金"), 1, 5000);
@@ -107,7 +112,6 @@ namespace SaturdayTrick
         public void OnEnable()
         {
             if (enabled) return;
-            RefreshLanguage();
             enabled = true;
             language.OnChanged += OnPreferenceChanged;
             LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
@@ -125,12 +129,42 @@ namespace SaturdayTrick
             ModHook.OnShutterClosedEarly += Cleanup;
             Afterglow.Ensure();
             RegisterDebugActions();
+            ObserveInitialLocale();
             log.Log(Loc.T("已注册周六来客和「永劫沉沦」「极寒冰狱」「为你沉醉」三个结局。"));
         }
 
-        private void OnPreferenceChanged(string _) => RefreshLanguage();
-        private void OnLocaleChanged(UnityEngine.Localization.Locale locale) => ApplyLanguage(locale?.Identifier.Code);
-        private void RefreshLanguage() => ApplyLanguage(ModHelper.GetCurrentLocale()?.Identifier.Code);
+        private void OnPreferenceChanged(string _) => ApplyLanguage(gameLocaleCode);
+
+        private void OnLocaleChanged(Locale locale)
+        {
+            if (!enabled || locale == null) return;
+            ++localeGeneration;
+            gameLocaleCode = locale.Identifier.Code;
+            ApplyLanguage(gameLocaleCode);
+        }
+
+        private void ObserveInitialLocale()
+        {
+            // The game owns localization. Do not block or release Unity's shared operation.
+            int generation = ++localeGeneration;
+            void Observe(AsyncOperationHandle<Locale> result)
+            {
+                if (!enabled || generation != localeGeneration || !result.IsValid() ||
+                    result.Status != AsyncOperationStatus.Succeeded) return;
+                OnLocaleChanged(result.Result);
+            }
+
+            AsyncOperationHandle<Locale> operation;
+            try { operation = LocalizationSettings.SelectedLocaleAsync; }
+            catch (InvalidOperationException ex)
+            {
+                log.Warning("[Locale] Initial locale unavailable; waiting for game locale change. " + ex.Message);
+                return;
+            }
+            if (!operation.IsValid()) return;
+            if (operation.IsDone) Observe(operation);
+            else operation.Completed += Observe;
+        }
 
         private void ApplyLanguage(string code)
         {
@@ -164,6 +198,7 @@ namespace SaturdayTrick
         {
             if (!enabled) return;
             enabled = false;
+            ++localeGeneration;
             language.OnChanged -= OnPreferenceChanged;
             LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
             ModHook.OnGenerateCustomerEarly -= Queue;
@@ -195,11 +230,13 @@ namespace SaturdayTrick
             intoxicated = null;
             clientSprite = null;
             Array.Clear(Bottles,0,Bottles.Length);
+            webpTextures.Release();
         }
 
         private void Assets(LoadedMod mod)
         {
             if (mod?.Manifest?.ID != Id) return;
+            webpTextures.Load(mod, log);
             DemonsShot.Assets(mod);
             mod.Sprites.TryGetValue("femme", out portrait);
             mod.Sprites.TryGetValue("pgst_reactions", out reactions);
@@ -266,7 +303,7 @@ namespace SaturdayTrick
 
         private StoreClient CreateCustomer(int day, bool rehearsal)
         {
-            RefreshLanguage();
+            ApplyLanguage(gameLocaleCode);
             var client = new StoreClient {
                 identifier = GuestId, displayName = Loc.JapaneseName ? Japanese : Name, spriteName = PreparePortrait(),
                 clientIntent = StoreClient.ClientIntent.DIALOGUE, clientFaction = StoreClient.FACTION_TOURIST,

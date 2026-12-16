@@ -194,6 +194,7 @@ static partial class Program
             ModHook.OnAfterhourLeaveEarly==null && ModHook.OnGameSaving==null,"remove tape registration, search and debug");
         Check(changed>0 && proposals>changed,"both types of rule change");
         Check(ModHelper.room==null && ModHelper.overkill==null && ModHook.OnWakingUpLate==null && ModHook.OnGameLoadedLate==null && ModHook.OnShutterOpenedLate==null,"cleanup");
+        TestDeferredLocale();
         Console.WriteLine($"PASS mocked native choices + original mod sources. {checks} checks, {wins} cash-outs, 0 rematches, {losses} endings, {proposals} proposals, {changed} paid changes.");
     }
 }

@@ -8,7 +8,8 @@ namespace UnityEngine.Localization
     public class Locale
     {
         public Locale Identifier=>this;
-        public string Code=>current;
+        public Locale(string snapshot = null) { Code = snapshot ?? current; }
+        public string Code { get; }
         private static string code="zh-CN";
         public static string current
         {
@@ -18,9 +19,38 @@ namespace UnityEngine.Localization
     }
     namespace Settings
     {
-        public static class LocalizationSettings { public static Action<Locale> SelectedLocaleChanged; }
+        public static class LocalizationSettings
+        {
+            public static Action<Locale> SelectedLocaleChanged;
+            internal static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale> pending;
+            public static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale> SelectedLocaleAsync =>
+                pending ?? new UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale>(new Locale(), true);
+        }
     }
 }
+namespace UnityEngine.ResourceManagement.AsyncOperations
+{
+    public enum AsyncOperationStatus { None, Succeeded, Failed }
+    public sealed class AsyncOperationHandle<T>
+    {
+        public AsyncOperationHandle(T result = default, bool done = false)
+        {
+            Result = result;
+            Status = done ? AsyncOperationStatus.Succeeded : AsyncOperationStatus.None;
+        }
+        public bool Valid = true;
+        public bool IsValid() => Valid;
+        public bool IsDone => Status != AsyncOperationStatus.None;
+        public T Result { get; private set; }
+        public AsyncOperationStatus Status { get; private set; }
+        public event Action<AsyncOperationHandle<T>> Completed;
+        public void Complete(T value, AsyncOperationStatus status = AsyncOperationStatus.Succeeded)
+        {
+            Result = value; Status = status; Completed?.Invoke(this);
+        }
+    }
+}
+
 public static class DirectoryMaster { public static string Item(string name)=>name; }
 public static class Interactable { public static bool isPaused; }
 public class ItemMouseDragHandler { public static ItemMouseDragHandler current=new(); public bool IsDraggingItem; }

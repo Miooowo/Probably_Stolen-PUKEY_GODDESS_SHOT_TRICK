@@ -6,6 +6,41 @@ using SaturdayTrick;
 
 static partial class Program
 {
+    static void TestDeferredLocale()
+    {
+        var old = new UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale>();
+        var next = new UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale>();
+        var failed = new UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale>();
+        var e = new ModEntry();
+        var manifest = new ModManifest();
+        UnityEngine.Localization.Settings.LocalizationSettings.pending = old;
+        e.Init(manifest);
+        e.OnEnable();
+        Check(Loc.Current == Language.Simplified && !old.IsDone, "startup does not wait for localization");
+        Locale.current = "zh-Hant";
+        old.Complete(new Locale("en"));
+        Check(Loc.Current == Language.Traditional, "stale startup locale cannot override game locale event");
+        e.OnDisable();
+        UnityEngine.Localization.Settings.LocalizationSettings.pending = next;
+        e.OnEnable();
+        next.Complete(new Locale("en"));
+        Check(Loc.Current == Language.English && ModHelper.specialTitle.Contains("Drunk on You"),
+            "deferred locale updates manifest and debug labels");
+        e.OnDisable();
+        UnityEngine.Localization.Settings.LocalizationSettings.pending = failed;
+        e.OnEnable();
+        failed.Complete(null, UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Failed);
+        Check(Loc.Current == Language.English, "failed locale preserves last known mod language");
+        e.OnDisable();
+        UnityEngine.Localization.Settings.LocalizationSettings.pending =
+            new UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<Locale> { Valid = false };
+        e.OnEnable();
+        Check(Loc.Current == Language.English, "invalid locale operation preserves last known language");
+        e.OnDisable();
+        UnityEngine.Localization.Settings.LocalizationSettings.pending = null;
+        Console.WriteLine("PASS deferred locale, stale callback, invalid and failed operation.");
+    }
+
     static void TestLanguages(ModManifest manifest)
     {
         static bool Latin(string s) => !string.IsNullOrEmpty(s) && !Regex.IsMatch(s, @"[\u3400-\u9fff]");

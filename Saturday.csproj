@@ -7,7 +7,7 @@
     <Version>1.10.0</Version>
     <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProjectDirectory)\..\..</GameDir>
     <Managed>$(GameDir)\Probably Stolen_Data\Managed</Managed>
-    <InstallDir>$(GameDir)\Mods\PUKEY_GODDESS_SHOT_TRICK</InstallDir>
+    <InstallDir Condition="'$(InstallDir)' == ''">$(GameDir)\Mods\PUKEY_GODDESS_SHOT_TRICK</InstallDir>
     <NuGetAudit>false</NuGetAudit>
     <DebugType>none</DebugType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -15,16 +15,23 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Reference Include="$(Managed)\UnityEngine.InputLegacyModule.dll"><Private>false</Private></Reference>
-    <Reference Include="$(Managed)\Unity.Localization.dll"><Private>false</Private></Reference>
+    <Reference Include="$(Managed)\Unity.Localization.dll;$(Managed)\Unity.ResourceManager.dll"><Private>false</Private></Reference>
     <Reference Include="$(Managed)\UnityEngine.Physics2DModule.dll;$(Managed)\UnityEngine.PhysicsModule.dll">
       <Private>false</Private>
     </Reference>
     <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\UnityEngine.dll;$(Managed)\UnityEngine.CoreModule.dll;$(Managed)\UnityEngine.UI.dll;$(Managed)\UnityEngine.UIModule.dll;$(Managed)\UnityEngine.TextRenderingModule.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\UnityEngine.AudioModule.dll;$(Managed)\UnityEngine.TextCoreFontEngineModule.dll;$(Managed)\UnityEngine.TextCoreTextEngineModule.dll">
       <Private>false</Private>
     </Reference>
-    <Content Include="manifest.xml;Textures\**\*.png;Sounds\*.wav;Sounds\pgst_demons_shot.mp3;Sounds\pgst_demons_shotl.mp3;Sounds\pgst_demons_shotd.mp3;README.md" />
+    <WebpAsset Include="Textures\Items\*.webp" />
+    <Content Include="manifest.xml;WebP-NOTICES.txt;@(WebpAsset);Sounds\*.wav;Sounds\pgst_demons_shot.mp3;Sounds\pgst_demons_shotl.mp3;Sounds\pgst_demons_shotd.mp3;README.md" />
   </ItemGroup>
+  <Target Name="WriteWebpIndex" BeforeTargets="BeforeBuild">
+    <Error Condition="'@(WebpAsset)' == ''" Text="No WebP assets in Textures/Items." />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)WebpTextures.txt" Lines="@(WebpAsset->'%(Filename)')" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+  </Target>
   <Target Name="Install" DependsOnTargets="Build">
+    <Copy SourceFiles="$(IntermediateOutputPath)WebpTextures.txt" DestinationFolder="$(InstallDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(InstallDir)" />
     <Copy SourceFiles="@(Content)" DestinationFiles="@(Content->'$(InstallDir)\%(Identity)')" />
   </Target>
