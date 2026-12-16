@@ -1,6 +1,6 @@
 # 周六来客开发记录
 
-2026-12-16 · Probably Stolen 1.0.1.5 · SaturdayTrick 1.10.0
+2026-12-16 · Probably Stolen 1.0.1.5 · SaturdayTrick 1.10.0-fix
 
 ## DEMON'S SHOT
 
