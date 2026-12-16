@@ -36,7 +36,7 @@ namespace SaturdayTrick
                     (bag.Order[0],bag.Order[end]) = (bag.Order[end],bag.Order[0]);
             }
             bag.Previous = bag.Order[--bag.Left];
-            return lines[bag.Previous];
+            return Loc.T(lines[bag.Previous]);
         }
 
         public string Arrive(Duel d, bool practice, bool returning)
@@ -45,7 +45,7 @@ namespace SaturdayTrick
             consecutive = 0;
             commentedOnSeat = false;
             if (practice) return Draw(L.Rehearse);
-            if (!returning && d.NextStep == 0) return L.First;
+            if (!returning && d.NextStep == 0) return Loc.T(L.First);
             if (d.NextStep == 0) return Draw(L.Waited);
             if (d.NextStep >= 3 && rng.Next(4) != 0) return Draw(L.Familiar);
             return Draw(L.Welcome);
@@ -60,7 +60,7 @@ namespace SaturdayTrick
 
         public string Pour(Duel d)
         {
-            if (d.Current == Trick.Final) return "这杯是水。唔……\n咦？刚刚指的是哪杯来着？";
+            if (d.Current == Trick.Final) return Loc.T("这杯是水。唔……\n咦？刚刚指的是哪杯来着？");
             if (d.PlayerLimit - d.Player == 1) return Draw(L.LastSip);
             if (d.StrongCount == 0) return Draw(L.Gentle);
             if (d.StrongCount == 3) return Draw(L.Fierce);
@@ -77,7 +77,7 @@ namespace SaturdayTrick
                 if (d.NextStep>1 && rng.Next(2)==0) return Draw(L.LostAgain);
                 return Draw(d.Round == 1 ? L.OneGlass : L.Lost);
             }
-            if(d.Pair)return "咕嘟……欸？\n你还真一口气喝光了呀！";
+            if(d.Pair)return Loc.T("咕嘟……欸？\n你还真一口气喝光了呀！");
             consecutive = d.MyCup == lastSeat ? consecutive + 1 : 1;
             lastSeat = d.MyCup;
             bool her = d.Guest * 5 >= d.GuestLimit * 4;
@@ -88,15 +88,15 @@ namespace SaturdayTrick
             if (consecutive >= 3 && !commentedOnSeat)
             {
                 commentedOnSeat = true;
-                string side = Seats[d.MyCup];
-                return $"又是{side}……\n好！下次我也站在{side}。这样你就会选我了吧？";
+                string side = Loc.T(Seats[d.MyCup]);
+                return Loc.F("又是{0}……\n好！下次我也站在{0}。这样你就会选我了吧？", side);
             }
-            if (d.Skipped) return "啊——！我的杯子！\n……那你下次就用我的喝吧？";
-            if (d.Transferred) return "唔……刚才那口，\n明明是你喝下去的呀……";
-            if (d.ExtraCup >= 0) return "一杯、两杯……欸？\n怎么两杯都让我给喝了？";
-            if (d.Current == Trick.Decree) return "奇怪……我刚才明明都有点晕了的。";
-            if (d.StrengthAt(d.HerCup) < 0) return "咕嘟……\n水？谁往我的酒里兑了水呀？！";
-            if (d.StrengthAt(d.MyCup) < 0) return "好喝吗？\n……噗，你那杯是水啦！";
+            if (d.Skipped) return Loc.T("啊——！我的杯子！\n……那你下次就用我的喝吧？");
+            if (d.Transferred) return Loc.T("唔……刚才那口，\n明明是你喝下去的呀……");
+            if (d.ExtraCup >= 0) return Loc.T("一杯、两杯……欸？\n怎么两杯都让我给喝了？");
+            if (d.Current == Trick.Decree) return Loc.T("奇怪……我刚才明明都有点晕了的。");
+            if (d.StrengthAt(d.HerCup) < 0) return Loc.T("咕嘟……\n水？谁往我的酒里兑了水呀？！");
+            if (d.StrengthAt(d.MyCup) < 0) return Loc.T("好喝吗？\n……噗，你那杯是水啦！");
             bool mineStrong = d.VisibleBottle(d.MyCup).Strong;
             bool hersStrong = d.VisibleBottle(d.HerCup).Strong;
             if (mineStrong) return Draw(hersStrong ? L.StrongStrong : L.StrongMild);
@@ -111,7 +111,7 @@ namespace SaturdayTrick
         }
         public string Leave(Duel d, bool practice)
         {
-            if (practice) return L.DemoBye;
+            if (practice) return Loc.T(L.DemoBye);
             if (d.Wins > 0) return Draw(L.Goodbye);
             return Draw(d.Changes > 0 ? L.PutBack : L.Decline);
         }

@@ -35,21 +35,21 @@ namespace SaturdayTrick
             var map=MapUIManager.Instance;
             void Tell(string text)=>StoreUIManager.Instance.Notify(text);
             if(day<=0 || Active || (map!=null && (map.IsOutside || map.IsInTransit))){
-                Tell("请在店内或夜间出行地图上开启测试。");
+                Tell(Loc.T("请在店内或夜间出行地图上开启测试。"));
                 return;
             }
             if(PlayerStore.Instance.lastAfterhourOutingDay==day){
-                Tell("今晚已经外出过了，请明天再试。");
+                Tell(Loc.T("今晚已经外出过了，请明天再试。"));
                 return;
             }
             if(SoulStore.CanEnter(day)){
-                Tell("梵已经在后屋了。今晚可正常推进剧情。");
+                Tell(Loc.T("梵已经在后屋了。今晚可正常推进剧情。"));
                 return;
             }
             previewDay=day;
             // TransitUI caches the available destinations when the map opens.
             if(TransitUI.IsOpen && map!=null)TransitUI.Open(map.transitPrefab);
-            Tell("Overkill 测试已开启。今晚外出选择「梵的房门」，会用掉当晚出行机会。");
+            Tell(Loc.T("Overkill 测试已开启。今晚外出选择「梵的房门」，会用掉当晚出行机会。"));
         }
 
         static bool Available()
@@ -70,7 +70,7 @@ namespace SaturdayTrick
             previewDay=-1;
             if(!actual && !previewing)return;
             visitDay=day;
-            reel=new NightReel(ModEntry.Chains);
+            reel=new NightReel(ModEntry.Chains,showUnlock:SoulStore.CompletedNights==0);
             ready=false;
             Phase=NightPhase.Film;
             try{
@@ -79,20 +79,20 @@ namespace SaturdayTrick
                 room.panelObject=screen.Panel;
             }catch(System.Exception ex){
                 Reset();
-                Debug.LogWarning("[SaturdayTrick] 后屋画面载入失败。"+ex);
+                Debug.LogWarning(Loc.T("[SaturdayTrick] 后屋画面载入失败。")+ex);
             }
         }
         internal static void Register()
         {
             ModHook.OnWakingUpLate+=Morning;
             ModHook.OnGameLoadedLate+=Morning;
-            room=ModHelper.AddAfterhourLocation(ModEntry.Id,Room,()=>"梵的房门",
-                onArrive:Enter,onLeave:Leave,buildPanel:ui=>ui.AddLabel("门里没有动静。"),
+            room=ModHelper.AddAfterhourLocation(ModEntry.Id,Room,()=>Loc.T("梵的房门"),
+                onArrive:Enter,onLeave:Leave,buildPanel:ui=>ui.AddLabel(Loc.T("门里没有动静。")),
                 imageKey:ModEntry.Id+":pgst_room",backgroundKey:ModEntry.Id+":pgst_room",
                 isDiscovered:Available,isAvailable:Available);
             if(room!=null){
                 room.usesAfterhourBag=false;
-                room.panelTitle=()=>previewing?"梵·醺儿   ·   共度一夜（测试）":"梵·醺儿   ·   共度一夜";
+                room.panelTitle=()=>previewing?Loc.T("梵·醺儿   ·   共度一夜（测试）"):Loc.T("梵·醺儿   ·   共度一夜");
             }
         }
 
@@ -173,9 +173,22 @@ namespace SaturdayTrick
             var map=MapUIManager.Instance;
             if(Phase!=NightPhase.Film || !TakeInput(map) || map.Current!=room)return;
             if(!reel.Step(skip)){
-                if(!previewing)SoulStore.Write("memoDay",visitDay+1);
-                if(previewing || SoulStore.CompleteNight(visitDay))Phase=NightPhase.Unlock;
-                else {ReturnToShop();return;}
+                var outcome=previewing
+                    ? (SoulStore.CompletedNights==0 ? NightOutcome.Unlock : NightOutcome.Return)
+                    : SoulStore.CompleteNight(visitDay);
+                switch(outcome){
+                    case NightOutcome.Ended:
+                        return;
+                    case NightOutcome.Retry:
+                        StoreUIManager.Instance.Notify(Loc.T("结局未能打开，请再点击一次或按空格。"));
+                        return;
+                    case NightOutcome.Unlock:
+                        Phase=NightPhase.Unlock;
+                        break;
+                    default:
+                        ReturnToShop();
+                        return;
+                }
             }
             screen.Show(Phase,reel.Current);
         }
@@ -186,7 +199,7 @@ namespace SaturdayTrick
             if((Phase!=NightPhase.Unlock && Phase!=NightPhase.Memo) || !TakeInput(map))return;
             if(Phase==NightPhase.Unlock && map.Current==room)ReturnToShop();
             else if(Phase==NightPhase.Memo && !map.IsOutside && screen.Panel.activeSelf){
-                if(!previewing)SoulStore.Write("memoDay",-1);
+                if(!previewing)SoulStore.AcknowledgeMemo();
                 Reset();
             }
         }

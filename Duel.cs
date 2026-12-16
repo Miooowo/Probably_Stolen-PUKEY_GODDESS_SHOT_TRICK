@@ -61,7 +61,7 @@ namespace SaturdayTrick
         public int Reward => Bottle.Payout(Points, Matches)*Powers.Income;
         public int Bonus => bonus * Factor * Powers.Income;
         public int LastBonus { get; private set; }
-        public string Mix => MixNames[StrongCount];
+        public string Mix => Loc.T(MixNames[StrongCount]);
 
         public Duel(Random rng, int fee, int bonus, Progression rules, int xp, int step, Souls powers=null)
         {
@@ -152,7 +152,7 @@ namespace SaturdayTrick
 
         public Bottle VisibleBottle(int i) => !Visible(i) ? default : Phase == Stage.Bottles ? rack[i] : cups[i];
         public int StrengthAt(int i) => Visible(i) ? VisibleBottle(i).Degree * Factor * weights[i] : 0;
-        public string GlassName(int i) => !Visible(i) ? "？" : VisibleBottle(i).Name + " " + StrengthAt(i);
+        public string GlassName(int i) => !Visible(i) ? Loc.T("？") : VisibleBottle(i).Name + " " + StrengthAt(i);
         private int Pour(int i) => cups[i].Degree * Factor * weights[i];
 
         private void HerDrink(int i)

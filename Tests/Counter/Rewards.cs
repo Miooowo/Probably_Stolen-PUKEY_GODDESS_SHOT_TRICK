@@ -8,6 +8,7 @@ namespace SaturdayTrick
 }
 public class DelegateAfterhourLocation
 {
+    public string Id;
     public GameObject panelObject;
     public Action enter,leave;
     public Action<CustomUIBuilder> build;
@@ -23,9 +24,9 @@ static partial class Program
 {
     sealed class Roller:Random
     {
-        readonly int roll;
-        public Roller(int n){roll=n;}
-        public override int Next(int limit)=>limit==100?roll:0;
+        readonly int roll,pick;
+        public Roller(int n,int pick=0){roll=n;this.pick=pick;}
+        public override int Next(int limit)=>limit==100?roll:Math.Min(pick,limit-1);
     }
     static void TestStore()
     {
@@ -109,7 +110,15 @@ static partial class Program
             Frame(space:true);
             Check(NightRoom.Phase==NightPhase.Unlock && !room.available() && !SoulStore.VisitRoom(48),"one night only");
             ReturnAndRead(room);
-            Check(SoulStore.Load().Available(2,7,55) && !SoulStore.Load().Available(2,7,48),"lust next visit");
+            Check(SoulStore.Load().Available(Souls.Lust,7,55) && !SoulStore.Load().Available(Souls.Lust,7,48),"lust next visit");
+            if(n==0){
+                StoreStation.day=55;
+                SoulStore.Award(d,new Roller(99,2),55);
+                Check(SoulStore.Slot(0)==Souls.Gold && SoulStore.Slot(1)==Souls.Lust && SoulStore.Waiting,
+                    "next victory can spawn lust among normal shop offers");
+                Check(SoulStore.Buy(1,Souls.Lust,55) && SoulStore.Load().Rank[Souls.Lust]==1 &&
+                    Store.playerCash==0 && SoulStore.CompletedNights==1,"buy lust without another unlock");
+            }
         }
         Settings.pixels.Value=true;
         Console.WriteLine("PASS both portrait fallbacks and 100 independent visits with pixel CG.");

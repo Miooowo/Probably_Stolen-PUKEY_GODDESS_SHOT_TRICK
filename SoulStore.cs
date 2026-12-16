@@ -2,6 +2,8 @@ using System;
 
 namespace SaturdayTrick
 {
+    internal enum NightOutcome { Ignored, Unlock, Return, Ended, Retry }
+
     internal static class SoulStore
     {
         private const string Prefix="souls.";
@@ -52,11 +54,47 @@ namespace SaturdayTrick
             return true;
         }
 
-        public static bool CompleteNight(int day)
+        // Old saves only record the first completion and, sometimes, a later pending memo.
+        // A room visit alone is not proof that the player finished the film.
+        internal static int CompletedNights
         {
-            if(day<=0 || Read("visited")!=day || Read("room",-1)!=day || Read("night")>0)return false;
-            Write("night",day);
-            return true;
+            get
+            {
+                int count=Read("nightCount",-1);
+                if(count>=0)return count;
+                int first=Read("night");
+                if(first<=0)return 0;
+                return Read("memoDay",-1)>first+1 ? 2 : 1;
+            }
+        }
+
+        internal static void AcknowledgeMemo()
+        {
+            // In an old save the pending memo can be the only trace of a repeat.
+            if(Read("nightCount",-1)<0 && CompletedNights==2){
+                Write("nightCount",2);
+                Write("lastNight",Read("memoDay")-1);
+            }
+            Write("memoDay",-1);
+        }
+
+        internal static NightOutcome CompleteNight(int day)
+        {
+            if(day<=0 || Read("visited")!=day || Read("room",-1)!=day ||
+                Read("lastNight",Read("night"))>=day)return NightOutcome.Ignored;
+            int previous=CompletedNights;
+            if(previous>=3)return NightOutcome.Ignored;
+            bool finalNight=previous==2;
+            // TriggerEnding calls OnGameOver synchronously, which disposes the film.
+            // Do not consume the third night if the game declined the request.
+            if(finalNight && !ModHelper.TriggerEnding(ModEntry.Id,ModEntry.Intoxicated))
+                return NightOutcome.Retry;
+            if(previous==0)Write("night",day);
+            Write("nightCount",previous+1);
+            Write("lastNight",day);
+            Write("memoDay",finalNight ? -1 : day+1);
+            if(finalNight)return NightOutcome.Ended;
+            return previous==0 ? NightOutcome.Unlock : NightOutcome.Return;
         }
 
         public static bool CanEnter(int day) => day>0 && Read("room",-1)==day && Read("visited")!=day;

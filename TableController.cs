@@ -42,15 +42,15 @@ namespace SaturdayTrick
             this.voice = voice;
             Client = client;
             if (DialogUIManager.Instance == null || DialogUIManager.Instance.dialogChoiceBubbles.Count < 4)
-                throw new InvalidOperationException("缺少原生柜台对话选项。");
+                throw new InvalidOperationException(Loc.T("缺少原生柜台对话选项。"));
             view = new CounterView();
             view.Build(reactions, Pick, ConfirmHelp);
             string greeting = voice.Arrive(duel, practice, returning);
             if (practice || ModHelper.GetModDataInt(ModEntry.Id, ModEntry.TutorialKey, 0) == 0)
             {
                 // Keep her real greeting for after the modal so it can be read in full.
-                helpPage = page = Line(Client.displayName, practice ? "先陪我练一杯？" : "亲爱的，先听我说哦。");
-                Choice(page, "知道了。", () =>
+                helpPage = page = Line(Client.displayName, practice ? Loc.T("先陪我练一杯？") : Loc.T("亲爱的，先听我说哦。"));
+                Choice(page, Loc.T("知道了。"), () =>
                 {
                     if (!practice) ModHelper.SetModDataInt(ModEntry.Id, ModEntry.TutorialKey, 1);
                     return Bottles(greeting);
@@ -130,24 +130,24 @@ namespace SaturdayTrick
         private Dialogue Bottles(string intro)
         {
             var ask = Line(Client.displayName, intro);
-            Choice(ask, duel.Round == 1 ? "好，陪你喝一杯。" : "倒上吧。", () =>
+            Choice(ask, duel.Round == 1 ? Loc.T("好，陪你喝一杯。") : Loc.T("倒上吧。"), () =>
             {
-                if (!duel.Lock()) throw new InvalidOperationException("重复倒酒");
+                if (!duel.Lock()) throw new InvalidOperationException(Loc.T("重复倒酒"));
                 if (!practice && duel.Round==1) SoulStore.Commit();
                 Cue("bottles");
                 return Cups(voice.Pour(duel));
             });
             int fee = duel.ChangePrice;
-            Choice(ask, fee == 0 ? "换几瓶吧（免费）" : $"换几瓶（{fee} 点）", () =>
+            Choice(ask, fee == 0 ? Loc.T("换几瓶吧（免费）") : Loc.F("换几瓶（{0} 点）", fee), () =>
             {
                 int previous = duel.RackKey;
-                if (!duel.Change(Cash, out int delta)) return Bottles(FemmeLines.Short);
+                if (!duel.Change(Cash, out int delta)) return Bottles(Loc.T(FemmeLines.Short));
                 Apply(delta);
                 payment = -delta;
                 Cue("bottles");
                 return Bottles(voice.Swap(duel, previous));
             }, () => fee == 0 || Cash >= fee);
-            if (duel.Round == 1) Choice(ask, "今天不喝。", Leave);
+            if (duel.Round == 1) Choice(ask, Loc.T("今天不喝。"), Leave);
             return ask;
         }
 
@@ -159,18 +159,18 @@ namespace SaturdayTrick
             for (int i=0; i<3; i++)
             {
                 int slot = i;
-                string pick = (duel.Skipped ? "砸掉" : "") + Seats[i] + "这杯。";
+                string pick = duel.Skipped ? Loc.F("砸掉{0}这杯。", Loc.T(Seats[i])) : Loc.F("{0}这杯。", Loc.T(Seats[i]));
                 Choice(cups, pick, () => targetCard < 0 ? Drink(slot) : Play(targetCard,slot), () => slot!=duel.FirstCup);
             }
-            if (targetCard >= 0) Choice(cups, "再看看手牌。", Hand);
+            if (targetCard >= 0) Choice(cups, Loc.T("再看看手牌。"), Hand);
             else if (!duel.MustPick && duel.Hand.Count != 0)
-                Choice(cups, $"查看手牌（{duel.Hand.Count}）", () => {duel.HandPage=0;return Hand();});
+                Choice(cups, Loc.F("查看手牌（{0}）", duel.Hand.Count), () => {duel.HandPage=0;return Hand();});
             return cups;
         }
 
         private Dialogue Hand()
         {
-            var cards = handPage = Line(Client.displayName, "藏了什么好东西呀？\n给我也看一眼嘛～");
+            var cards = handPage = Line(Client.displayName, Loc.T("藏了什么好东西呀？\n给我也看一眼嘛～"));
             duel.PageSize=DialogUIManager.Instance.dialogChoiceBubbles.Count>=5 || duel.Hand.Count<=3 ? 3 : 2;
             if (duel.HandPage>=duel.Hand.Count) duel.HandPage=0;
             for (int i=duel.HandPage; i<Math.Min(duel.Hand.Count,duel.HandPage+duel.PageSize); i++)
@@ -178,14 +178,14 @@ namespace SaturdayTrick
                 int slot = i;
                 Card card = duel.Hand[i];
                 Choice(cards, duel.CardLabel(card), () => Tricks.Target(card)
-                    ? Cups("嗯？你指的是哪杯？", slot) : Play(slot,-1), () => duel.Usable(slot,Cash));
+                    ? Cups(Loc.T("嗯？你指的是哪杯？"), slot) : Play(slot,-1), () => duel.Usable(slot,Cash));
             }
             if(duel.Hand.Count>duel.PageSize)
-                Choice(cards, duel.HandPage+duel.PageSize>=duel.Hand.Count?"回到第一页。":"再翻一页。", () =>{
+                Choice(cards, duel.HandPage+duel.PageSize>=duel.Hand.Count?Loc.T("回到第一页。"):Loc.T("再翻一页。"), () =>{
                     duel.HandPage+=duel.PageSize;
                     return Hand();
                 });
-            Choice(cards, "先选杯吧。", () => Cups("选好了？"));
+            Choice(cards, Loc.T("先选杯吧。"), () => Cups(Loc.T("选好了？")));
             return cards;
         }
 
@@ -196,21 +196,21 @@ namespace SaturdayTrick
             payment = -delta;
             if(duel.CoinPending)
             {
-                var coin=Line(Client.displayName,"猜猜看，落在我手里的是哪一面？");
-                Choice(coin,"停！",()=>{
-                    if(!duel.StopCoin())throw new InvalidOperationException("硬币已经停下了");
-                    return Cups(duel.Heads?"切……是水。":"嘻嘻，地狱见。");
+                var coin=Line(Client.displayName,Loc.T("猜猜看，落在我手里的是哪一面？"));
+                Choice(coin,Loc.T("停！"),()=>{
+                    if(!duel.StopCoin())throw new InvalidOperationException(Loc.T("硬币已经停下了"));
+                    return Cups(duel.Heads?Loc.T("切……是水。"):Loc.T("嘻嘻，地狱见。"));
                 });
                 return coin;
             }
-            if(duel.Pair)return Cups("欸，亲爱的要喝两杯？那你先挑。");
-            return Cups(duel.Skipped ? "喂，等等！你想拿我的杯子干嘛？" : "这下总该肯陪我喝了吧？");
+            if(duel.Pair)return Cups(Loc.T("欸，亲爱的要喝两杯？那你先挑。"));
+            return Cups(duel.Skipped ? Loc.T("喂，等等！你想拿我的杯子干嘛？") : Loc.T("这下总该肯陪我喝了吧？"));
         }
 
         private Dialogue Drink(int slot)
         {
-            if (!duel.Drink(slot, out int delta)) throw new InvalidOperationException("重复选杯");
-            if (duel.Phase==Stage.Cups) return Cups("再挑一杯嘛。剩下的归我。");
+            if (!duel.Drink(slot, out int delta)) throw new InvalidOperationException(Loc.T("重复选杯"));
+            if (duel.Phase==Stage.Cups) return Cups(Loc.T("再挑一杯嘛。剩下的归我。"));
             Apply(delta);
             lastDrink = 0;
             Cue(duel.Phase == Stage.Perdition ? "lastglass" : duel.Phase == Stage.Win ? "soul" : "toast");
@@ -220,7 +220,7 @@ namespace SaturdayTrick
             if (duel.Phase == Stage.Perdition) return Loss(spoken);
             if (duel.Phase == Stage.Win) return Farewell(spoken);
             var reveal = Line(Client.displayName, spoken);
-            Choice(reveal, duel.Progress >= 3 ? "说吧，这回玩什么？" : "再来一杯。", Next);
+            Choice(reveal, duel.Progress >= 3 ? Loc.T("说吧，这回玩什么？") : Loc.T("再来一杯。"), Next);
             return reveal;
         }
 
@@ -251,12 +251,12 @@ namespace SaturdayTrick
                 else tail.SetNextDialogue(node);
                 tail=node;
             }
-            if(duel.NextStep==1)foreach(string words in FirstLoss)Append(words);
+            if(duel.NextStep==1)foreach(string words in FirstLoss)Append(Loc.T(words));
             else Append(spoken);
             bool room=duel.BackRoom && !practice;
-            if(room)Append("……腿使不上劲了。借你的后屋躺一会儿哦。\n打烊了……记得来敲门呀。");
-            Choice(tail,room?"好，打烊后见。":"下星期六见。",()=> {
-                if(room){duel.Leave();return Last("嗯。……我等你。");}
+            if(room)Append(Loc.T("……腿使不上劲了。借你的后屋躺一会儿哦。\n打烊了……记得来敲门呀。"));
+            Choice(tail,room?Loc.T("好，打烊后见。"):Loc.T("下星期六见。"),()=> {
+                if(room){duel.Leave();return Last(Loc.T("嗯。……我等你。"));}
                 return Leave();
             });
             return first;
@@ -268,24 +268,24 @@ namespace SaturdayTrick
             bool ice=duel.Powers.Rank[Souls.Curse]==3;
             if(!ice && Cash<10)return Last(spoken);
             var mirror=Line(Client.displayName,spoken);
-            Choice(mirror,"留下来（永劫沉沦，结束本局）",()=>Last(ModEntry.Line));
-            if(ice)Choice(mirror,"推门离开（极寒冰狱，结束本局）",()=>{
+            Choice(mirror,Loc.T("留下来（永劫沉沦，结束本局）"),()=>Last(ModEntry.Line));
+            if(ice)Choice(mirror,Loc.T("推门离开（极寒冰狱，结束本局）"),()=>{
                 frozen=true;
-                return Last("外面很冷哦……亲爱的。");
+                return Last(Loc.T("外面很冷哦……亲爱的。"));
             });
-            else Choice(mirror,"向镜中买"+duel.Powers.Name(Souls.Curse)+"（10 点脱身）",()=>{
+            else Choice(mirror,Loc.F("向镜中买{0}（10 点脱身）", duel.Powers.Name(Souls.Curse)),()=>{
                 if(!SoulStore.Bargain())return Loss(spoken);
                 escaped=true;
-                return Last("咦？镜子里那个……\n算啦。这次就先放过你。");
+                return Last(Loc.T("咦？镜子里那个……\n算啦。这次就先放过你。"));
             },()=>Cash>=10);
             return mirror;
         }
 
         private Dialogue Next()
         {
-            if (!duel.Next()) throw new InvalidOperationException("无法续杯");
+            if (!duel.Next()) throw new InvalidOperationException(Loc.T("无法续杯"));
             if (duel.Phase == Stage.Rule) return Rule(duel.Proposals == 1
-                ? "欸嘿嘿，为了不让你无聊，\n我们要不要让游戏更有趣一点？"
+                ? Loc.T("欸嘿嘿，为了不让你无聊，\n我们要不要让游戏更有趣一点？")
                 : duel.Pending.Line);
             Cue("bottles");
             return Bottles(voice.Continue(duel));
@@ -294,16 +294,16 @@ namespace SaturdayTrick
         private Dialogue Rule(string line)
         {
             var rule = Line(Client.displayName,line);
-            Choice(rule, "接受。", () =>
+            Choice(rule, Loc.T("接受。"), () =>
             {
-                if (!duel.Accept()) throw new InvalidOperationException("梵诡已生效");
+                if (!duel.Accept()) throw new InvalidOperationException(Loc.T("梵诡已生效"));
                 Cue("bottles");
-                return Bottles("嘻嘻，那就这么说定啦！");
+                return Bottles(Loc.T("嘻嘻，那就这么说定啦！"));
             });
             int cost = duel.RulePrice;
-            Choice(rule, $"更改规则（{cost} 点）", () =>
+            Choice(rule, Loc.F("更改规则（{0} 点）", cost), () =>
             {
-                if (!duel.Reroll(Cash,out int delta)) return Rule(FemmeLines.Short);
+                if (!duel.Reroll(Cash,out int delta)) return Rule(Loc.T(FemmeLines.Short));
                 Apply(delta);
                 payment = -delta;
                 return Rule(duel.Pending.Line);
@@ -313,7 +313,7 @@ namespace SaturdayTrick
 
         private Dialogue Leave()
         {
-            if (!duel.Leave()) throw new InvalidOperationException("仍在拼酒中");
+            if (!duel.Leave()) throw new InvalidOperationException(Loc.T("仍在拼酒中"));
             return Last(voice.Leave(duel, practice));
         }
 
@@ -372,7 +372,7 @@ namespace SaturdayTrick
             if (!practice && duel.Phase == Stage.Perdition && !escaped)
             {
                 if (!ModHelper.TriggerEnding(ModEntry.Id, frozen?ModEntry.Ice:ModEntry.Ending) && !ModHelper.IsGameOver())
-                    throw new InvalidOperationException("无法显示结局。");
+                    throw new InvalidOperationException(Loc.T("无法显示结局。"));
                 Close();
             }
             else

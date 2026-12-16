@@ -29,7 +29,7 @@ namespace SaturdayTrick
         RectTransform root,canvas,veil,card;
         Canvas surface;
         CounterInputFilter filter;
-        TextMeshProUGUI title,details,wallet,action,toast;
+        TextMeshProUGUI title,details,wallet,action,toast,laterText,rejectText;
         Button buy;
         Texture2D flame,paper,brush;
         static readonly Color Ink=new Color32(35,12,34,255), Rose=new Color32(255,109,175,255);
@@ -169,10 +169,10 @@ namespace SaturdayTrick
             wallet=Label(card,"Balance",0,-46,520,36,19,Rose);
             var left=Child(card,"Leave",-190,-105,176,49);
             Click(Paint(left,brush,Color.white),CloseOffer);
-            Label(left,"Caption",0,0,148,42,23,Ink).text="先放着";
+            laterText=Label(left,"Caption",0,0,148,42,23,Ink);
             var reject=Child(card,"Decline",0,-105,164,49);
             Click(Paint(reject,brush,new Color32(196,177,204,255)),Decline);
-            Label(reject,"Caption",0,0,140,42,21,Ink).text="拒绝并遣散";
+            rejectText=Label(reject,"Caption",0,0,140,42,21,Ink);
             var right=Child(card,"Buy",190,-105,176,49);
             buy=Click(Paint(right,brush,Rose),Buy);
             action=Label(right,"Caption",0,0,148,42,23,Ink);
@@ -190,7 +190,7 @@ namespace SaturdayTrick
             if(!bunny || selected>=0 || !CanAct() || !SoulStore.Collect())return;
             if(filter!=null)filter.suppressUntil=Time.frameCount+1;
             bunny=false; targets[3].gameObject.SetActive(false);
-            Feedback("＋50 信用点");
+            Feedback(Loc.T("＋50 信用点"));
         }
         void Feedback(string text)
         {
@@ -204,6 +204,8 @@ namespace SaturdayTrick
             int id=ids[slot];
             var book=SoulStore.Load();
             selected=slot;
+            laterText.text=Loc.T("先放着");
+            rejectText.text=Loc.T("拒绝并遣散");
             title.text=book.Name(id);
             details.text=book.Effect(id);
             veil.gameObject.SetActive(true);
@@ -214,9 +216,9 @@ namespace SaturdayTrick
         {
             int price=Souls.Price(ids[selected]);
             int cash=lastCash=PlayerStore.Instance.playerCash;
-            wallet.text=$"持有 {cash} 信用点";
+            wallet.text=Loc.F("持有 {0} 信用点", cash);
             buy.interactable=price==0 || cash>=price;
-            action.text=price==0?"免费领取":cash>=price?$"购买   {price} 点":"不足 "+price+" 点";
+            action.text=price==0?Loc.T("免费领取"):cash>=price?Loc.F("购买   {0} 点", price):Loc.F("不足 {0} 点", price);
         }
         void CloseOffer(){
             if(selected>=0 && filter!=null)filter.suppressUntil=Time.frameCount+1;
@@ -226,7 +228,7 @@ namespace SaturdayTrick
         {
             if(selected<0 || !CanAct())return;
             int slot=selected;
-            if(SoulStore.Decline(slot,ids[slot]))DismissOffer(slot,"灵魂已消散");
+            if(SoulStore.Decline(slot,ids[slot]))DismissOffer(slot,Loc.T("灵魂已消散"));
         }
         void Buy()
         {
@@ -234,7 +236,7 @@ namespace SaturdayTrick
             int slot=selected,id=ids[slot];
             string name=SoulStore.Load().Name(id);
             if(!SoulStore.Buy(slot,id,StoreStation.GetDayCounter())){Balance();return;}
-            DismissOffer(slot,"获得 "+name);
+            DismissOffer(slot,Loc.F("获得 {0}", name));
         }
         void DismissOffer(int slot,string message)
         {
@@ -331,7 +333,7 @@ namespace SaturdayTrick
         void LateUpdate()
         {
             try{UpdateShop();}
-            catch(Exception e){Debug.LogWarning("[SaturdayTrick] 灵魂暂留存档，下次开店重试。"+e);Stop();}
+            catch(Exception e){Debug.LogWarning(Loc.T("[SaturdayTrick] 灵魂暂留存档，下次开店重试。")+e);Stop();}
         }
         void UpdateShop()
         {

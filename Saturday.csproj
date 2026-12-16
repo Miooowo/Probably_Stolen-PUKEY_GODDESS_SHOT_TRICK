@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SaturdayTrick</AssemblyName>
     <RootNamespace>SaturdayTrick</RootNamespace>
-    <Version>1.6.1</Version>
+    <Version>1.10.0</Version>
     <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProjectDirectory)\..\..</GameDir>
     <Managed>$(GameDir)\Probably Stolen_Data\Managed</Managed>
     <InstallDir>$(GameDir)\Mods\PUKEY_GODDESS_SHOT_TRICK</InstallDir>
@@ -22,7 +22,7 @@
     <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\UnityEngine.dll;$(Managed)\UnityEngine.CoreModule.dll;$(Managed)\UnityEngine.UI.dll;$(Managed)\UnityEngine.UIModule.dll;$(Managed)\UnityEngine.TextRenderingModule.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\UnityEngine.AudioModule.dll;$(Managed)\UnityEngine.TextCoreFontEngineModule.dll;$(Managed)\UnityEngine.TextCoreTextEngineModule.dll">
       <Private>false</Private>
     </Reference>
-    <Content Include="manifest.xml;Textures\**\*.png;Sounds\*.wav;README.md" />
+    <Content Include="manifest.xml;Textures\**\*.png;Sounds\*.wav;Sounds\pgst_demons_shot.mp3;Sounds\pgst_demons_shotl.mp3;Sounds\pgst_demons_shotd.mp3;README.md" />
   </ItemGroup>
   <Target Name="Install" DependsOnTargets="Build">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(InstallDir)" />

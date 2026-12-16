@@ -3,7 +3,24 @@ using System.Collections.Generic;
 using UnityEngine;
 using SaturdayTrick;
 
-public class Locale { public Locale Identifier=>this; public static string current="zh-CN"; public string Code=>current; }
+namespace UnityEngine.Localization
+{
+    public class Locale
+    {
+        public Locale Identifier=>this;
+        public string Code=>current;
+        private static string code="zh-CN";
+        public static string current
+        {
+            get=>code;
+            set {code=value; Settings.LocalizationSettings.SelectedLocaleChanged?.Invoke(new Locale());}
+        }
+    }
+    namespace Settings
+    {
+        public static class LocalizationSettings { public static Action<Locale> SelectedLocaleChanged; }
+    }
+}
 public static class DirectoryMaster { public static string Item(string name)=>name; }
 public static class Interactable { public static bool isPaused; }
 public class ItemMouseDragHandler { public static ItemMouseDragHandler current=new(); public bool IsDraggingItem; }
@@ -31,6 +48,14 @@ public class DialogUIManager
     public bool HasPausedConversation;
     public List<Option> dialogChoiceBubbles=new(){new(),new(),new(),new(),new()};
     public void StartDialogue(Dialogue d){
+        if(Loc.Current==Language.English){
+            void English(string s){
+                if(System.Text.RegularExpressions.Regex.IsMatch(s,@"[\u3400-\u9fff]|\{\d+\}"))
+                    throw new Exception("Untranslated dialogue: "+s);
+            }
+            English(d.title);English(d.plainText);
+            foreach(var option in d.choices)English(option.reply.plainText);
+        }
         currentDialog=d;
         d.Start?.Invoke();
         for (int i=0;i<5;i++) dialogChoiceBubbles[i].gameObject.SetActive(i<d.choices.Count);
@@ -53,6 +78,7 @@ namespace SaturdayTrick
         public static Action<int> pick;
         public static Duel model;
         public static int endings;
+        public static Sprite lastEnding;
         public static bool clickable;
         public static Action ok;
         public static bool intro, cards;
@@ -61,6 +87,6 @@ namespace SaturdayTrick
         public static string receipt;
         public void Present(Duel duel,string note,bool help,bool hand){model=duel;receipt=note;intro=help;cards=hand;}
         public void Tick(bool paused,bool active,float dt){clickable=active&&!paused;}
-        public static GameObject ShowEnding(Sprite s){if(s==null)throw new Exception("missing");endings++;return new GameObject("art");}
+        public static GameObject ShowEnding(Sprite s){if(s==null)throw new Exception("missing");lastEnding=s;endings++;return new GameObject("art");}
     }
 }

@@ -157,6 +157,11 @@ static partial class Program
         ClickNext();NightRoom.Confirm();
         Check(SoulStore.Load().Night==6 && view.phase==NightPhase.Unlock && SoulStore.Read("memoDay")==7,"reward only on last advance");
         ReturnAndRead(room);
+        Check(SoulStore.CompletedNights==1 && ModHelper.ends==0,"first night counted across reload");
+        var front=EmporiumEntry.Instance.front;
+        front.Clear();
+        ModHook.OnShutterOpenedLate();
+        Check(front.Count==0,"first night does not give a pristine tape");
         StoreStation.day=13;
         SoulStore.Write("room",13);
         EnterNight(room);
@@ -164,14 +169,86 @@ static partial class Program
         Check(NightScreen.View.cut.ArtKey=="pgst_night_05","chains alternate");
         Settings.chains.Value=false;
         Frame();NightRoom.Skip();NightRoom.Advance();
-        Check(NightScreen.View.cut.Shot==NightShot.Soul && NightRoom.Phase==NightPhase.Film,"skip preserves last line");
+        Check(NightScreen.View.cut.Shot==NightShot.Dark && NightRoom.Phase==NightPhase.Film &&
+            SoulStore.CompletedNights==1,"repeat skip stops at black pause without soul scene");
         Frame(space:true);
         Check(NightRoom.Phase==NightPhase.Returning && SoulStore.Load().Night==6,"repeat keeps original unlock");
+        ModHook.OnShutterOpenedLate();
+        Check(front.Count==0,"second night must wait for next day");
         ReturnAndRead(room,true);
+        Check(front.Count==0,"not given on travel, sleep, morning report or note");
+        ModHook.OnShutterOpenedLate();
+        ModHook.OnGameLoadedInit();ModHook.OnGameLoadedLate();ModHook.OnShutterOpenedLate();
+        Check(front.Count==1 && front[0].track==ModEntry.Id+":pgst_demons_shot" && front[0].unitValue==150,
+            "second night puts one pristine tape on front counter at next opening, even across reload");
+        Console.WriteLine("PASS 2nd night: no early reward, exactly one pristine tape on morning opening, reload safe.");
+        Check(SoulStore.CompleteNight(13)==NightOutcome.Ignored && SoulStore.CompletedNights==2 &&
+            SoulStore.Load().Night==6 && ModHelper.ends==0,"repeat counted only once");
         StoreStation.day=20;
         ModHelper.overkill();EnterNight(room);Frame();ModHook.OnGameLoadedInit();
         MapUIManager.Instance.Current=null;
         Check(!NightRoom.Active && NightScreen.View.closed && room.panelObject==null,"reload removes film");
+        StoreStation.day=21;
+        ModHelper.overkill();EnterNight(room);Frame();NightRoom.Skip();
+        Check(NightScreen.View.test && NightScreen.View.cut.Shot==NightShot.Dark,"preview respects unlock");
+        ClickNext();ReturnAndRead(room,true);
+        Check(SoulStore.CompletedNights==2 && ModHelper.ends==0,"preview never consumes the third night");
+        StoreStation.day=27;
+        SoulStore.Write("room",27);
+        EnterNight(room);Frame();NightRoom.Skip();room.leave();MapUIManager.Instance.Current=null;
+        Check(!NightRoom.Active && SoulStore.CompletedNights==2 && ModHelper.ends==0,"exit on final cut is not completion");
+        TestThirdNight(room,34,false);
+        TestOldSave(room);
         Console.WriteLine("PASS manual pixel CG, 7200 idle frames, 5 sprites, pause, space, click, deduplication, skip, unlock, return, next morning memo, repeat, reload.");
+    }
+
+    static void TestThirdNight(DelegateAfterhourLocation room,int day,bool skip)
+    {
+        var map=MapUIManager.Instance;
+        int returns=map.returns,art=CounterView.endings;
+        StoreStation.day=day;
+        SoulStore.Write("room",day);
+        EnterNight(room);
+        var view=NightScreen.View;
+        if(skip){Frame();NightRoom.Skip();NightRoom.Advance();}
+        else{
+            for(int i=0;i<4;i++)ClickNext();
+            Check(view.cut.Shot==NightShot.Embrace,"third visit plays through the embrace");
+            ClickNext();
+        }
+        for(int i=0;i<60;i++)Frame();
+        Check(view.cut.Shot==NightShot.Dark && view.cut.Line=="……" && NightRoom.Phase==NightPhase.Film &&
+            SoulStore.CompletedNights==2 && ModHelper.ends==0,"wait at end of third film without unlocking again");
+        if(skip)ClickNext();
+        else{
+            ModHelper.declineEnding=true;Frame(space:true);ModHelper.declineEnding=false;
+            Check(SoulStore.CompletedNights==2 && NightRoom.Phase==NightPhase.Film && !view.closed &&
+                map.returns==returns && ModHelper.ends==0,"rejected ending can be retried");
+            Frame(space:true);
+        }
+        NightRoom.Advance();Frame(space:true);
+        Check(ModHelper.ends==1 && ModHelper.triggered==ModEntry.Intoxicated &&
+            CounterView.endings==art+1 && CounterView.lastEnding.name=="pgst_intoxicated","one native ending with correct illustration");
+        Check(!NightRoom.Active && view.closed && room.panelObject==null && !map.IsInTransit && map.returns==returns,
+            "third night closes the film without returning to shop");
+        Check(SoulStore.CompletedNights==3 && SoulStore.Load().Night==6 && SoulStore.Read("memoDay",-1)==-1 &&
+            SoulStore.CompleteNight(day)==NightOutcome.Ignored,"third night does not schedule another memo");
+        map.Current=null;ModHelper.ends=0;ModHook.OnGameLoadedInit();
+        StoreStation.day++;ModHook.OnWakingUpLate();
+        Check(!NightRoom.Active,"no post-ending memo");
+    }
+
+    static void TestOldSave(DelegateAfterhourLocation room)
+    {
+        PlayerStore.Instance=new PlayerStore();
+        Check(SoulStore.CompletedNights==0 && !SoulStore.Load().Available(Souls.Lust,10,20),"new save independent");
+        SoulStore.Write("night",6);SoulStore.Write("visited",13);
+        Check(SoulStore.CompletedNights==1 && SoulStore.Load().Available(Souls.Lust,10,20),"legacy visit alone is insufficient");
+        SoulStore.Write("memoDay",14);StoreStation.day=14;
+        ModHook.OnGameLoadedLate();Frame();Frame(space:true);
+        Check(!NightRoom.Active && SoulStore.CompletedNights==2 && SoulStore.Read("memoDay")==-1 &&
+            SoulStore.Read("lastNight")==13,"legacy repeat survives reading its pending memo");
+        TestThirdNight(room,20,true);
+        Console.WriteLine("PASS third night BAD END on final space or click, first unlock only, preview, early exit, retry and old saves.");
     }
 }

@@ -47,8 +47,8 @@ namespace SaturdayTrick
             var line = Child(root, "Rose", -21, 0, 3.2f, 136).gameObject.AddComponent<Image>();
             line.raycastTarget = false;
             line.color = new Color32(193,114,141,205);
-            femme = new Column(this, "FEMME", -68, -2);
-            you = new Column(this, "YOU", 26, 2);
+            femme = new Column(this, "梵", -68, -2);
+            you = new Column(this, "你", 26, 2);
             progress = Label("", -20,-82,15,212,.97f);
             progress.color = Mint;
             Fit();
@@ -101,7 +101,8 @@ namespace SaturdayTrick
 
         private sealed class Column
         {
-            private readonly TextMeshProUGUI number, diff;
+            private readonly TextMeshProUGUI number, diff, heading;
+            private readonly string headingKey;
             private readonly float x, y;
             private readonly TextMeshProUGUI limit;
             private int max;
@@ -112,7 +113,14 @@ namespace SaturdayTrick
             {
                 this.x = x;
                 this.y = y;
-                hud.Label(name,x,y+55,15,104,1f).rectTransform.localRotation = Quaternion.Euler(0,0,2.4f);
+                headingKey = name;
+                heading = hud.Label(Loc.T(name),x,y+55,15,88,1f);
+                heading.enableAutoSizing = true;
+                heading.fontSizeMin = 10;
+                heading.fontSizeMax = 15;
+                if (FontLoader.Instance != null && FontLoader.Instance.simplifiedChineseFont != null)
+                    heading.font = FontLoader.Instance.simplifiedChineseFont;
+                heading.rectTransform.localRotation = Quaternion.Euler(0,0,2.4f);
                 number = hud.Label("0",x,y+14,63,145,.76f);
                 limit = hud.Label("",x,y-46,34,116,.80f);
                 diff = hud.Label("",x,y+80,26,118,.92f);
@@ -123,6 +131,7 @@ namespace SaturdayTrick
 
             internal void Change(int value, int cap, float delay)
             {
+                heading.text = Loc.T(headingKey).ToUpperInvariant();
                 if (max != cap)
                 {
                     max = cap;

@@ -64,7 +64,7 @@ namespace SaturdayTrick
             if (f != null && f.simplifiedChineseFont != null) t.font = f.simplifiedChineseFont;
             t.raycastTarget = false;
             t.enableAutoSizing = true;
-            t.fontSizeMin = Mathf.Min(pt, 13);
+            t.fontSizeMin = Mathf.Min(pt, Loc.Current == Language.English ? 11 : 13);
             t.fontSizeMax = pt;
             t.fontSize = pt;
             t.enableWordWrapping = false;
@@ -161,11 +161,12 @@ namespace SaturdayTrick
             Paint(Child(intro,"White stroke",0,96,438,48),brush,Chalk);
             var heading = Type(intro,"Title",0,96,395,52,26,Ink);
             heading.fontStyle = FontStyles.Bold;
-            heading.text = "俄罗斯轮盘赌豪饮生存战";
+            heading.text = Loc.T("俄罗斯轮盘赌豪饮生存战");
             var hint = Type(intro,"Help",0,-28,744,174,25,Chalk,true);
             hint.lineSpacing = 18;
-            hint.text = "从 3 只酒杯中选择你的命运吧。灌醉恶魔，让她吐出灵魂就算你赢；你吐了就算输。\n" +
-                "为了你的灵魂，来为这一杯下注吧！";
+            hint.enableWordWrapping = true;
+            hint.text = Loc.T("从 3 只酒杯中选择你的命运吧。灌醉恶魔，让她吐出灵魂就算你赢；你吐了就算输。\n") +
+                Loc.T("为了你的灵魂，来为这一杯下注吧！");
             var button = Child(intro,"OK",0,-209,350,54);
             var face = Paint(button,brush,Chalk);
             face.raycastTarget = true;
@@ -177,7 +178,7 @@ namespace SaturdayTrick
             ok.colors = colors;
             ok.onClick.AddListener(() => accept());
             var caption = Type(button,"Label",0,0,300,50,31,Ink);
-            caption.text = "OK";
+            caption.text = Loc.T("确定");
             caption.fontStyle = FontStyles.Bold;
             veil.gameObject.SetActive(false);
         }
@@ -194,17 +195,18 @@ namespace SaturdayTrick
             if (!present) return;
             if (rule)
             {
-                title.text = "梵诡   " + d.Pending.Name;
+                title.text = Loc.T("梵诡   ") + d.Pending.Name;
                 body.rectTransform.anchoredPosition = new Vector2(0,-3);
                 body.rectTransform.sizeDelta = new Vector2(548,59);
                 body.color = Pink;
+                body.enableWordWrapping = true;
                 body.text = d.Pending.Effect;
-                subtitle.text = $"更改规则   {d.RulePrice} 点                       接受   免费";
+                subtitle.text = Loc.F("更改规则   {0} 点                       接受   免费", d.RulePrice);
             }
             else if (hand)
             {
-                title.text = "酒诡   手牌" + (d.Minimum>0 ? "   醉酒度 ≥ "+d.Minimum :
-                    d.Tax>0 ? "   每张 "+d.Tax+" 点" : d.Allowed!=Card.None ? "   限 "+Tricks.Names[(int)d.Allowed] : "");
+                title.text = Loc.T("酒诡   手牌") + (d.Minimum>0 ? Loc.T("   醉酒度 ≥ ")+d.Minimum :
+                    d.Tax>0 ? Loc.F("   每张 {0} 点", d.Tax) : d.Allowed!=Card.None ? Loc.T("   限 ")+Tricks.Name(d.Allowed) : "");
                 body.rectTransform.anchoredPosition = new Vector2(0,-18);
                 body.rectTransform.sizeDelta = new Vector2(548,88);
                 body.color = Chalk;
@@ -214,25 +216,27 @@ namespace SaturdayTrick
                     Card c=d.Hand[i];
                     lines += (lines.Length>0?"\n":"")+"<color=#FF83B5>"+d.CardLabel(c)+"</color>    "+d.DescribeCard(c);
                 }
+                body.enableWordWrapping = false;
                 body.text = lines;
             }
             else
             {
                 bool choosing = d.Phase == Stage.Cups;
                 bool reveal = !choosing && d.Phase != Stage.Bottles;
-                title.text = d.BackRoom ? "超醉   今夜可前往梵的房门" :
-                    d.Phase==Stage.Win && !d.Practice?"胜利":reveal ? "挑战结算" : "挑战加成";
+                title.text = d.BackRoom ? Loc.T("超醉   今夜可前往梵的房门") :
+                    d.Phase==Stage.Win && !d.Practice?Loc.T("胜利"):reveal ? Loc.T("挑战结算") : Loc.T("挑战加成");
                 for (int i=0;i<3;i++)
                 {
-                    string slot = i==0?"左":i==1?"中":"右";
-                    if (reveal) slot = i==d.MyCup||i==d.FirstCup?(d.Skipped?"碎":"你"):i==d.HerCup||i==d.ExtraCup?"梵":"余";
-                    else if(choosing && i==d.FirstCup)slot="已选";
-                    names[i].text = (reveal || choosing ? slot+"  ":"") +
-                        (d.Visible(i) ? d.VisibleBottle(i).Name+"  <color=#FFDC92><b>"+d.StrengthAt(i)+"</b></color>" : "？");
+                    string slot = i==0?Loc.T("左"):i==1?Loc.T("中"):Loc.T("右");
+                    if (reveal) slot = i==d.MyCup||i==d.FirstCup?(d.Skipped?Loc.T("碎"):Loc.T("你")):i==d.HerCup||i==d.ExtraCup?Loc.T("梵"):Loc.T("余");
+                    else if(choosing && i==d.FirstCup)slot=Loc.T("已选");
+                    string separator = Loc.Current == Language.English && d.Visible(i) ? "\n" : "  ";
+                    names[i].text = (reveal || choosing ? slot+separator:"") +
+                        (d.Visible(i) ? d.VisibleBottle(i).Name+"  <color=#FFDC92><b>"+d.StrengthAt(i)+"</b></color>" : Loc.T("？"));
                 }
-                totals.text = d.LastBonus>0 ? $"挑战 +{d.Reward}    喝吐 +{d.LastBonus}    剧情等级 {d.Story}" :
-                    $"基础 {d.Points}   同类 ×{d.Multiplier}   特殊酒 {d.Specials}   "+(d.Powers.Income==2?"守财奴 ×2":$"剧情等级 {d.Story}");
-                payout.text = "<size=52%><color=#FF75AE>信用点</color></size>  +" + (d.Reward+d.LastBonus);
+                totals.text = d.LastBonus>0 ? Loc.F("挑战 +{0}    喝吐 +{1}    剧情等级 {2}", d.Reward, d.LastBonus, d.Story) :
+                    Loc.F("基础 {0}   同类 ×{1}   特殊酒 {2}   ", d.Points, d.Multiplier, d.Specials)+(d.Powers.Income==2?Loc.T("守财奴 ×2"):Loc.F("剧情等级 {0}", d.Story));
+                payout.text = Loc.T("<size=52%><color=#FF75AE>信用点</color></size>  +") + (d.Reward+d.LastBonus);
             }
         }
 
@@ -282,7 +286,7 @@ namespace SaturdayTrick
             {
                 float rate=coin.CoinLevel==4?1f:10f/(1<<(coin.CoinLevel-1));
                 coin.Heads=(Mathf.FloorToInt(Time.unscaledTime*rate)&1)==0;
-                title.text=coin.Heads?"天堂   水   −3":"地狱   生命之水   +9";
+                title.text=coin.Heads?Loc.T("天堂   水   −3"):Loc.T("地狱   生命之水   +9");
             }
             BindInventory();
             Vector2 size = canvas.rect.size;

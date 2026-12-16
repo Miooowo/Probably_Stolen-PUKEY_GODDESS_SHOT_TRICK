@@ -42,27 +42,27 @@ internal sealed class Progression
 		{
 		case "cozy":
 			Mode = id;
-			Title = "漫天要价";
+			Title = Loc.T("漫天要价");
 			halves = 1;
 			break;
 		case "hard":
 			Mode = id;
-			Title = "微薄利润";
+			Title = Loc.T("微薄利润");
 			halves = 3;
 			break;
 		case "challenge":
 			Mode = id;
-			Title = "赤字连连";
+			Title = Loc.T("赤字连连");
 			halves = 4;
 			break;
 		case "normal":
 			Mode = id;
-			Title = "加价销售";
+			Title = Loc.T("加价销售");
 			halves = 2;
 			break;
 		default:
 			Mode = "custom";
-			Title = "自定义";
+			Title = Loc.T("自定义");
 			halves = 2;
 			break;
 		}

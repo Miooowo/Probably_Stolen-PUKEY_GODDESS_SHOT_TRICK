@@ -17,7 +17,8 @@ namespace SaturdayTrick
         RectTransform layer,film,card,skip,controls,arrow;
         Image backdrop,shade,veil;
         RawImage soul,light;
-        TextMeshProUGUI caption,title,body;
+        TextMeshProUGUI caption,title,body,okText,hintText,skipText,previewText;
+        Language? shownLanguage;
         CanvasGroup dialogue;
         CounterInputFilter filter;
         Texture2D paper,brush,flame,glow,frame;
@@ -92,8 +93,8 @@ namespace SaturdayTrick
             body.alignment=TextAlignmentOptions.MidlineLeft;
             var ok=Child(card,"Confirm",0,-176,346,56);
             Click(Paint(ok,brush,Blush),NightRoom.Confirm);
-            var okText=Label(ok,"OK",0,0,200,52,26,Color.white);
-            okText.text="OK";okText.fontStyle=FontStyles.Bold;
+            okText=Label(ok,"OK",0,0,200,52,26,Color.white);
+            okText.fontStyle=FontStyles.Bold;
             card.gameObject.SetActive(false);
         }
 
@@ -119,7 +120,7 @@ namespace SaturdayTrick
             controls=Fill(stage,"Controls");
             var hint=Child(controls,"Advance",-573,-367,270,48);
             Block(hint,new Color32(12,5,14,195));
-            Label(hint,"Hint",-13,0,222,44,21,new Color32(240,214,224,255)).text="点击或按空格继续";
+            hintText=Label(hint,"Hint",-13,0,222,44,21,new Color32(240,214,224,255));
             arrow=Child(hint,"Arrow",108,0,20,16);
             for(int row=0;row<4;row++)
                 Block(Child(arrow,"Pixel",0,5-row*3,21-row*6,3),Rose);
@@ -128,11 +129,11 @@ namespace SaturdayTrick
             Block(skip,new Color32(184,143,158,210));
             var face=Block(Child(skip,"Button",0,0,168,44),new Color32(17,7,18,235),true);
             Click(face,NightRoom.Skip);
-            Label(skip,"Caption",0,0,146,42,23,Pearl).text="跳过";
+            skipText=Label(skip,"Caption",0,0,146,42,23,Pearl);
             if(test){
                 var badge=Child(controls,"Preview",-630,367,154,42);
                 Block(badge,new Color32(18,6,16,215));
-                Label(badge,"Title",0,0,148,40,20,Rose).text="F9  ·  预演";
+                previewText=Label(badge,"Title",0,0,148,40,20,Rose);
             }
             film.gameObject.SetActive(false);
         }
@@ -153,7 +154,7 @@ namespace SaturdayTrick
                 Sprite Art(string key)=>loader==null?null:loader.GetModSprite(ModEntry.Id,key,true);
                 var art=Art(cut.ArtKey);
                 if(art==null){
-                    Debug.LogWarning("[SaturdayTrick] 缺少后屋插画 "+cut.ArtKey);
+                    Debug.LogWarning(Loc.T("[SaturdayTrick] 缺少后屋插画 ")+cut.ArtKey);
                     art=(shot==NightShot.Chains?Art("pgst_night_04"):null)
                         ?? Art("pgst_night_01") ?? Art("pgst_midnight") ?? Art("pgst_room");
                 }
@@ -163,7 +164,7 @@ namespace SaturdayTrick
             backdrop.gameObject.SetActive(!spirit && backdrop.sprite!=null);
             light.gameObject.SetActive(spirit);
             soul.gameObject.SetActive(spirit);
-            skip.gameObject.SetActive(!spirit);
+            skip.gameObject.SetActive(!spirit && shot!=NightShot.Dark);
             if(spirit)TableController.Cue("soul");
         }
 
@@ -216,7 +217,12 @@ namespace SaturdayTrick
         internal void Show(NightPhase phase,NightReel.Cut cut)
         {
             Bind();
-            if(last!=phase){
+            if(last!=phase || shownLanguage!=Loc.Current){
+                shownLanguage=Loc.Current;
+                okText.text=Loc.T("确定");
+                if(hintText!=null)hintText.text=Loc.T("点击或按空格继续");
+                if(skipText!=null)skipText.text=Loc.T("跳过");
+                if(previewText!=null)previewText.text=Loc.T("F9  ·  预演");
                 last=phase;
                 bool memo=phase==NightPhase.Memo;
                 if(film!=null)film.gameObject.SetActive(!memo);
@@ -228,7 +234,7 @@ namespace SaturdayTrick
                         dialogue.alpha=0;
                         shade.color=new Color(0,0,0,.8f);
                     }
-                    title.text=memo?NightReel.MemoTitle:NightReel.UnlockTitle+(test?"  ·  测试":"");
+                    title.text=memo?NightReel.MemoTitle:NightReel.UnlockTitle+(test?Loc.T("  ·  测试"):"");
                     body.text=memo?NightReel.MemoText:test?NightReel.PreviewText:NightReel.UnlockText;
                 }
             }
@@ -240,7 +246,7 @@ namespace SaturdayTrick
         {
             try{NightRoom.Tick();}
             catch(Exception e){
-                Debug.LogWarning("[SaturdayTrick] 后屋剧情已中止。"+e);
+                Debug.LogWarning(Loc.T("[SaturdayTrick] 后屋剧情已中止。")+e);
                 NightRoom.Recover(this);
             }
         }

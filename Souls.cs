@@ -6,7 +6,7 @@ namespace SaturdayTrick
     // One entry per series. The fifth rank of a sin is a renewable boost.
     internal sealed class Souls
     {
-        public const int Lost=14, Curse=15, Blessed=16, Drunk=17, Miser=18, Reject=19, Silver=20, Gold=21;
+        public const int Lust=2, Lost=14, Curse=15, Blessed=16, Drunk=17, Miser=18, Reject=19, Silver=20, Gold=21;
         public static readonly string[] Names = {
             "傲慢","怠惰","色欲","愤怒","贪婪","嫉妒","暴食",
             "慈爱","希望","信仰","正义","深思","勇气","秩序",
@@ -33,35 +33,35 @@ namespace SaturdayTrick
         }
         public static int Max(int i) => i<7 ? 5 : i==Lost || i==Curse ? 3 : 1;
         public static int Price(int i) => i>=Silver ? 0 : i==Curse ? 10 : 50;
-        public string Name(int i) => Names[i]+"之魂"+(Max(i)>1 ? Roman[Math.Min(Max(i),Rank[i]+1)] : "");
+        public string Name(int i) => Loc.T(Names[i]+"之魂")+(Max(i)>1 ? Roman[Math.Min(Max(i),Rank[i]+1)] : "");
         public string Effect(int i)
         {
             if(i<7)
             {
                 var b=Bottle.Get(50+i*10);
-                string card=Tricks.Names[(int)b.Gift];
+                string card=Tricks.Name(b.Gift);
                 switch(Rank[i]){
-                    case 0: return "解锁"+b.Name+"，饮用可得「"+card+"」。";
-                    case 4: return "下场对决中，"+b.Name+"的出现概率翻倍。";
-                    default: return "「"+card+"」可随醉意升至 Lv."+(Rank[i]==3?"MAX":(Rank[i]+1).ToString())+"。";
+                    case 0: return Loc.F("解锁{0}，饮用可得「{1}」。", b.Name, card);
+                    case 4: return Loc.F("下场对决中，{0}的出现概率翻倍。", b.Name);
+                    default: return Loc.F("「{0}」可随醉意升至 Lv.{1}。", card, Rank[i]==3?"MAX":(Rank[i]+1).ToString());
                 }
             }
             switch(i)
             {
-                case Lost: return "强化查验、双杯双饮和冷静，最高 Lv."+(Rank[i]==2?"MAX":(Rank[i]+2).ToString())+"。";
-                case Curse: return "酒量上限 +"+new[]{5,8,12}[Math.Min(2,Rank[i])]+"，每回合额外免费换酒一次。";
-                case Blessed: return "下场起手多一张牌，酒诡醉酒度要求 −3。";
-                case Drunk: return "下场对决中，你的醉酒度上限 +6。";
-                case Miser: return "下场对决中，挑战奖励与喝吐奖金翻倍。";
-                case Reject: return "下场对决中，每回合额外免费换酒一次。";
-                case Silver: case Gold: return "获得"+(i==Silver?"白银":"黄金")+"之钥，手牌上限 +1。";
-                default: return "永久提高本存档的醉酒度上限 5 点。";
+                case Lost: return Loc.F("强化查验、双杯双饮和冷静，最高 Lv.{0}。", Rank[i]==2?"MAX":(Rank[i]+2).ToString());
+                case Curse: return Loc.F("酒量上限 +{0}，每回合额外免费换酒一次。", new[]{5,8,12}[Math.Min(2,Rank[i])]);
+                case Blessed: return Loc.T("下场起手多一张牌，酒诡醉酒度要求 −3。");
+                case Drunk: return Loc.T("下场对决中，你的醉酒度上限 +6。");
+                case Miser: return Loc.T("下场对决中，挑战奖励与喝吐奖金翻倍。");
+                case Reject: return Loc.T("下场对决中，每回合额外免费换酒一次。");
+                case Silver: case Gold: return i==Silver?Loc.T("获得白银之钥，手牌上限 +1。"):Loc.T("获得黄金之钥，手牌上限 +1。");
+                default: return Loc.T("永久提高本存档的醉酒度上限 5 点。");
             }
         }
         public bool Available(int i,int step,int day)
         {
             if(i<0||i>=Rank.Length||Rank[i]>=Max(i))return false;
-            if(i==2)return Night>0 && day>Night;
+            if(i==Lust)return Night>0 && day>Night;
             if(i==5)return Wines>=4;
             if(i>=7 && i<=13)return 1+step/3>=Required[i-7];
             if(i==Silver)return step>=3;

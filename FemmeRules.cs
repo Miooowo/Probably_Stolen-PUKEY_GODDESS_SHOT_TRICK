@@ -9,11 +9,14 @@ namespace SaturdayTrick
     internal sealed class Proposal
     {
         public readonly Trick Kind;
-        public readonly string Name, Effect, Line;
+        private readonly string nameKey, effectKey, lineKey;
+        public string Name => Loc.T(nameKey);
+        public string Effect => Loc.T(effectKey);
+        public string Line => Loc.T(lineKey);
         public readonly int Price, Min, Max;
         public Proposal(Trick kind, string name, int min, int max, int price, string effect, string line)
         {
-            Kind=kind; Name=name; Min=min; Max=max; Price=price; Effect=effect; Line=line;
+            Kind=kind; nameKey=name; Min=min; Max=max; Price=price; effectKey=effect; lineKey=line;
         }
         public static readonly Proposal[] List = {
             new Proposal(Trick.Double,"双倍",1,2,100,"信用点收支、酒的度数都翻倍。\n梵每喝一杯，梵诡进度增加两格。","你喜欢浓一点的对吧？\n一起享受2倍的快乐吧！"),
@@ -141,27 +144,27 @@ namespace SaturdayTrick
         }
         public string CardLabel(Card c)
         {
-            if(c==Card.Drunk)return "烂醉   本轮多醉一点";
+            if(c==Card.Drunk)return Loc.T("烂醉   本轮多醉一点");
             int p=Power(c);
-            string label=Tricks.Names[(int)c]+" Lv."+(p==4?"MAX":p.ToString());
-            return label+"  "+(Player<Need(c)?"需醉 "+Need(c):"可用");
+            string label=Tricks.Name(c)+" Lv."+(p==4?"MAX":p.ToString());
+            return label+"  "+(Player<Need(c)?Loc.T("需醉 ")+Need(c):Loc.T("可用"));
         }
         public string DescribeCard(Card c)
         {
             int p=Power(c);
             switch(c)
             {
-                case Card.Inspect:return p==1?"看一杯的酒名和度数":$"查一杯，{(p-1)*30}% 再查一杯";
-                case Card.Pair:return p==1?"选两杯喝，梵喝第三杯":$"喝两杯，{new[]{0,0,10,25,50}[p]}% 醉意减半";
-                case Card.Cool:return $"醉意 −{(p==4?10:8)}，酒量 −{Math.Max(1,4-p)}";
-                case Card.Bless:return $"选一杯，度数 ×{p+1}";
-                case Card.Clock:return $"{Math.Min(100,30+p*20)}% 让梵喝两杯";
-                case Card.Kiss:return $"转移醉意，清手牌后留 {p-1} 张查验";
-                case Card.Smash:return "砸杯免喝"+new[]{"","", "，一半机会得查验","，得一张查验","，得两张查验"}[p];
-                case Card.Boost:return $"这轮每喝一杯，以后少醉 {p} 点";
-                case Card.Heaven:return "停下硬币变酒，速度 "+new[]{"","100%","50%","25%","10%"}[p];
-                case Card.Reset:return "重抽手牌"+new[]{"","","，25% 得查验","，50% 得查验","，再得查验"}[p];
-                default:return "本轮多醉一点";
+                case Card.Inspect:return p==1?Loc.T("看一杯的酒名和度数"):Loc.F("查一杯，{0}% 再查一杯", (p-1)*30);
+                case Card.Pair:return p==1?Loc.T("选两杯喝，梵喝第三杯"):Loc.F("喝两杯，{0}% 醉意减半", new[]{0,0,10,25,50}[p]);
+                case Card.Cool:return Loc.F("醉意 −{0}，酒量 −{1}", (p==4?10:8), Math.Max(1,4-p));
+                case Card.Bless:return Loc.F("选一杯，度数 ×{0}", p+1);
+                case Card.Clock:return Loc.F("{0}% 让梵喝两杯", Math.Min(100,30+p*20));
+                case Card.Kiss:return Loc.F("转移醉意，清手牌后留 {0} 张查验", p-1);
+                case Card.Smash:return Loc.T("砸杯免喝")+new[]{"","", Loc.T("，一半机会得查验"),Loc.T("，得一张查验"),Loc.T("，得两张查验")}[p];
+                case Card.Boost:return Loc.F("这轮每喝一杯，以后少醉 {0} 点", p);
+                case Card.Heaven:return Loc.T("停下硬币变酒，速度 ")+new[]{"","100%","50%","25%","10%"}[p];
+                case Card.Reset:return Loc.T("重抽手牌")+new[]{"","",Loc.T("，25% 得查验"),Loc.T("，50% 得查验"),Loc.T("，再得查验")}[p];
+                default:return Loc.T("本轮多醉一点");
             }
         }
 
@@ -193,7 +196,7 @@ namespace SaturdayTrick
             delta = -Tax;
             Net += delta;
             hand.RemoveAt(index);
-            Notice = Tricks.Names[(int)card];
+            Notice = Tricks.Name(card);
             switch(card)
             {
                 case Card.Inspect:
@@ -221,7 +224,7 @@ namespace SaturdayTrick
                 case Card.Bless: weights[target] *= p+1; break;
                 case Card.Clock:
                     twice = rng.Next(100)<30+20*p;
-                    Notice += twice ? " · 梵喝两杯" : " · 没响";
+                    Notice += twice ? Loc.T(" · 梵喝两杯") : Loc.T(" · 没响");
                     MustPick = true;
                     break;
                 case Card.Kiss: MustPick = Transferred = true; kiss=p-1; break;

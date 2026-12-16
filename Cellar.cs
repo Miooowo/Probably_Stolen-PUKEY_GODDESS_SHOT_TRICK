@@ -9,12 +9,13 @@ namespace SaturdayTrick
     internal readonly struct Bottle
     {
         public readonly int Id, Degree;
-        public readonly string Name;
+        private readonly string nameKey;
+        public string Name => Loc.T(nameKey);
         public readonly Card Gift;
         public string Key => "pgst_bottle_" + Id.ToString("D3");
         public bool Strong => Degree >= 5;
         private Bottle(int id, string name, int degree, Card gift = Card.None)
-        { Id = id; Name = name; Degree = degree; Gift = gift; }
+        { Id = id; nameKey = name; Degree = degree; Gift = gift; }
 
         public static Bottle Get(int id, int astar = 0)
         {
@@ -46,7 +47,8 @@ namespace SaturdayTrick
 
     internal static class Tricks
     {
-        public static readonly string[] Names = { "", "查验", "天堂地狱", "错乱之钟", "呕吐之吻",
+        public static string Name(Card card) => Loc.T(Names[(int)card]);
+        private static readonly string[] Names = { "", "查验", "天堂地狱", "错乱之钟", "呕吐之吻",
             "碎杯破局", "恶魔的祝福", "重置一饮", "兴奋剂", "烂醉", "双杯双饮", "冷静" };
         public static bool Target(Card c) => c == Card.Inspect || c == Card.Heaven || c == Card.Bless;
     }

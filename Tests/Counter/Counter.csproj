@@ -5,6 +5,8 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\DemonsShot.cs" />
+    <Compile Include="..\..\Loc.cs;..\..\Translations.cs" />
     <Compile Include="..\..\SoulInput.cs;..\..\NightReel.cs" />
     <Compile Include="..\..\ModEntry.cs;..\..\Duel.cs;..\..\TableController.cs" />
     <Compile Include="..\..\Cellar.cs;..\..\FemmeRules.cs;..\..\Souls.cs;..\..\SoulStore.cs;..\..\NightRoom.cs" />

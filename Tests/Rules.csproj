@@ -5,6 +5,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Loc.cs;..\Translations.cs" />
     <Compile Remove="Counter\**\*.cs" />
     <Compile Include="..\Duel.cs" Link="Duel.cs" />
     <Compile Include="..\Cellar.cs;..\FemmeRules.cs;..\Souls.cs" />

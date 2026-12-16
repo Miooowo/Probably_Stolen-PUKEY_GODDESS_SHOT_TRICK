@@ -1,4 +1,5 @@
 using System;
+using UnityEngine.Localization.Settings;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -8,23 +9,26 @@ namespace SaturdayTrick
     {
         public const string Id = "PUKEY_GODDESS_SHOT_TRICK";
         internal const string Ending = Id + ".perdition";
+        internal const string Intoxicated = Id + ".intoxicated";
         internal const string Ice = Id + ".ice";
         internal const string GuestId = "pgst_femme_soule";
         internal const string PortraitKey = GuestId + "_portrait";
-        internal const string Name = "梵·醺儿";
+        internal static string Name => Loc.T("梵·醺儿");
         internal const string Japanese = "ファム・スール";
-        internal const string Line = "“这样就能永远在一起了吧？”";
+        internal static string Line => Loc.T("“这样就能永远在一起了吧？”");
         const string LastVisit = "visit.day";
         const string GuestStep = "duel.guestStep";
         private readonly FemmeVoice voice = new FemmeVoice(new System.Random());
         private readonly FemmeVoice demoVoice = new FemmeVoice(new System.Random());
         private readonly System.Random random = new System.Random();
         private ConfigEntry<int> fee, bonus;
+        private ConfigEntry<string> language;
+        private ModManifest manifest;
         private static ConfigEntry<bool> pixelDefeat, chains;
         internal static bool Chains => chains?.Value ?? false;
         internal const string TutorialKey = "duel.intro130";
         internal static readonly Sprite[] Bottles = new Sprite[13];
-        private Sprite portrait, clientSprite, reactions, perdition;
+        private Sprite portrait, clientSprite, reactions, perdition, intoxicated;
         private GameObject endingPicture;
         private TableController open;
         private bool enabled;
@@ -41,7 +45,7 @@ namespace SaturdayTrick
                 if (int.TryParse(ModHelper.ReadModDataFileText(Id, XPFile(rules)), out int saved) &&
                     saved >= 0 && saved <= rules.MaxXP) xp = Math.Max(xp, saved);
             }
-            catch (Exception ex) { Debug.LogWarning("[SaturdayTrick] 读取经验记录失败，沿用本局数据。" + ex.Message); }
+            catch (Exception ex) { Debug.LogWarning(Loc.T("[SaturdayTrick] 读取经验记录失败，沿用本局数据。") + ex.Message); }
             return xp;
         }
 
@@ -51,6 +55,7 @@ namespace SaturdayTrick
             {
                 SoulStore.Award(duel,new System.Random(),StoreStation.GetDayCounter());
                 ModHelper.SetModDataInt(Id, GuestStep, duel.NextStep);
+                DemonsShot.OnVictory();
             }
             ModHelper.SetModDataInt(Id, XPKey(duel.Rules), duel.XP);
             try
@@ -60,22 +65,27 @@ namespace SaturdayTrick
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[SaturdayTrick] 经验仅记入本局，跨局保存失败。" + ex.Message);
+                Debug.LogWarning(Loc.T("[SaturdayTrick] 经验仅记入本局，跨局保存失败。") + ex.Message);
                 return false;
             }
         }
 
         public void Init(ModManifest manifest)
         {
+            this.manifest = manifest;
             log = new ModLog(manifest);
             var cfg = ModHelper.GetConfig(Id);
-            fee = cfg.Define("change", 20, "信用点", () => "再次换酒的费用", 1, 1000,
-                () => "每次来访第一次免费，之后每次支付这个金额。");
-            bonus = cfg.Define("bonus", 120, "信用点", () => "每次把梵·醺儿喝吐的奖金", 1, 5000);
-            pixelDefeat = cfg.Define("pixelDefeat", true, "立绘", () => "使用像素醉酒立绘",
-                () => "关闭后柜台使用 1.4.0 的线稿版。后屋 CG 不受影响。");
-            chains = cfg.Define("nightChains", false, "共度一夜", () => "使用锁链分支",
-                () => "下次进入后屋时，牵手后显示锁链画面，替换默认的拥抱镜头。剧情奖励不变。");
+            language = cfg.Define("language", Loc.Auto, "PGST", () => Loc.T("语言"),
+                new[] { Loc.Auto, Loc.Simplified, Loc.Traditional, Loc.English },
+                () => Loc.T("自动跟随游戏语言。手动选择后固定使用该语言，选择 Auto 恢复跟随。"));
+            RefreshLanguage();
+            fee = cfg.Define("change", 20, "PGST", () => Loc.T("再次换酒的费用"), 1, 1000,
+                () => Loc.T("每次来访第一次免费，之后每次支付这个金额。"));
+            bonus = cfg.Define("bonus", 120, "PGST", () => Loc.T("每次把梵·醺儿喝吐的奖金"), 1, 5000);
+            pixelDefeat = cfg.Define("pixelDefeat", true, "PGST", () => Loc.T("使用像素醉酒立绘"),
+                () => Loc.T("关闭后柜台使用 1.4.0 的线稿版。后屋 CG 不受影响。"));
+            chains = cfg.Define("nightChains", false, "PGST", () => Loc.T("使用锁链分支"),
+                () => Loc.T("下次进入后屋时，牵手后显示锁链画面，替换默认的拥抱镜头。剧情奖励不变。"));
         }
 
         internal static Sprite DefeatPortrait()
@@ -97,10 +107,15 @@ namespace SaturdayTrick
         public void OnEnable()
         {
             if (enabled) return;
+            RefreshLanguage();
             enabled = true;
+            language.OnChanged += OnPreferenceChanged;
+            LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
             NightRoom.Register();
-            ModHelper.AddEnding(Id, Ice, () => "极寒冰狱  ·  BAD END", () => "门把手冻在了掌心。门外，连星光都凝住了。");
-            ModHelper.AddEnding(Id, Ending, () => "永劫沉沦  ·  BAD END", () => Line);
+            DemonsShot.Enable();
+            ModHelper.AddEnding(Id, Ice, () => Loc.T("极寒冰狱  ·  BAD END"), () => Loc.T("门把手冻在了掌心。门外，连星光都凝住了。"));
+            ModHelper.AddEnding(Id, Ending, () => Loc.T("永劫沉沦  ·  BAD END"), () => Line);
+            ModHelper.AddEnding(Id, Intoxicated, () => Loc.T("为你沉醉  ·  BAD END"), () => Loc.T("“你对我太沉醉了吧？”"));
             ModHook.OnGenerateCustomerEarly += Queue;
             ModHook.OnModAssetsLoaded += Assets;
             ModHook.OnGameOver += CleanupEnding;
@@ -109,15 +124,48 @@ namespace SaturdayTrick
             ModHook.OnShutterOpenedLate += Afterglow.Ensure;
             ModHook.OnShutterClosedEarly += Cleanup;
             Afterglow.Ensure();
-            ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPAWN, "梵·醺儿  /  柜台预演（无收支、无结局）", Rehearse);
-            ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPAWN, "梵·醺儿  /  Overkill（今夜去后屋）", NightRoom.Preview);
-            log.Log("已注册周六来客和「永劫沉沦」。");
+            RegisterDebugActions();
+            log.Log(Loc.T("已注册周六来客和「永劫沉沦」「极寒冰狱」「为你沉醉」三个结局。"));
+        }
+
+        private void OnPreferenceChanged(string _) => RefreshLanguage();
+        private void OnLocaleChanged(UnityEngine.Localization.Locale locale) => ApplyLanguage(locale?.Identifier.Code);
+        private void RefreshLanguage() => ApplyLanguage(ModHelper.GetCurrentLocale()?.Identifier.Code);
+
+        private void ApplyLanguage(string code)
+        {
+            bool changed = Loc.Select(language.Value, code);
+            manifest.Name = Loc.T("酒鬼女神的酒诡 · 周六来客");
+            manifest.Description = Loc.T("来自地狱酒吧的酒魔梵·醺儿会在周六来访，为灵魂下注吧！\n玩家经验按难度跨局保留。");
+            if (!enabled || !changed) return;
+            if (open != null && open.Client != null)
+                open.Client.displayName = Loc.JapaneseName ? Japanese : Name;
+            // F9 stores the label itself, unlike the deferred ending and location captions.
+            ModHelper.RemoveDebugFunctions(Id);
+            RegisterDebugActions();
+        }
+
+        private void RegisterDebugActions()
+        {
+            DemonsShot.RegisterDebug();
+            ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPAWN, Loc.T("梵·醺儿  /  柜台预演（无收支、无结局）"), Rehearse);
+            ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPAWN, Loc.T("梵·醺儿  /  Overkill（今夜去后屋）"), NightRoom.Preview);
+            ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPECIAL, Loc.T("为你沉醉预览（立即结束本局）"), PreviewIntoxicated);
+        }
+
+        private static void PreviewIntoxicated()
+        {
+            if (!PlayerStore.HasInstance || ModHelper.IsGameOver()) return;
+            if (!ModHelper.TriggerEnding(Id, Intoxicated) && StoreUIManager.Instance != null)
+                StoreUIManager.Instance.Notify(Loc.T("无法进入「为你沉醉」，请在存档载入完成后重试。"));
         }
 
         public void OnDisable()
         {
             if (!enabled) return;
             enabled = false;
+            language.OnChanged -= OnPreferenceChanged;
+            LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
             ModHook.OnGenerateCustomerEarly -= Queue;
             ModHook.OnModAssetsLoaded -= Assets;
             ModHook.OnGameOver -= CleanupEnding;
@@ -125,6 +173,7 @@ namespace SaturdayTrick
             ModHook.OnGameLoadedLate -= Afterglow.Ensure;
             ModHook.OnShutterOpenedLate -= Afterglow.Ensure;
             NightRoom.Remove();
+            DemonsShot.Disable();
             ModHook.OnShutterClosedEarly -= Cleanup;
             ModHelper.RemoveDebugFunctions(Id);
             ModHelper.RemoveEndings(Id);
@@ -143,6 +192,7 @@ namespace SaturdayTrick
             portrait = null;
             reactions = null;
             perdition = null;
+            intoxicated = null;
             clientSprite = null;
             Array.Clear(Bottles,0,Bottles.Length);
         }
@@ -150,9 +200,11 @@ namespace SaturdayTrick
         private void Assets(LoadedMod mod)
         {
             if (mod?.Manifest?.ID != Id) return;
+            DemonsShot.Assets(mod);
             mod.Sprites.TryGetValue("femme", out portrait);
             mod.Sprites.TryGetValue("pgst_reactions", out reactions);
             mod.Sprites.TryGetValue("pgst_perdition", out perdition);
+            mod.Sprites.TryGetValue("pgst_intoxicated", out intoxicated);
             for(int i=1;i<Bottles.Length;i++)
                 mod.Sprites.TryGetValue(Bottle.Get(i*10).Key, out Bottles[i]);
         }
@@ -180,7 +232,7 @@ namespace SaturdayTrick
             }
             catch (Exception ex)
             {
-                log.Warning("柜台立绘加载失败 " + ex.Message);
+                log.Warning(Loc.T("柜台立绘加载失败 ") + ex.Message);
                 return "femaleUpper1";
             }
         }
@@ -193,7 +245,7 @@ namespace SaturdayTrick
                 manager.clientStack.Exists(c => c?.identifier == GuestId))) return;
             var client = CreateCustomer(day, false);
             manager.AddClient(client);
-            if (manager.clientStack.Contains(client)) log.Log($"第 {day} 天，梵·醺儿已排队。");
+            if (manager.clientStack.Contains(client)) log.Log(Loc.F("第 {0} 天，梵·醺儿已排队。", day));
         }
 
         private void Rehearse()
@@ -205,7 +257,7 @@ namespace SaturdayTrick
                 store.currentClientInstance?.GetClientBlueprint()?.identifier == GuestId ||
                 manager.clientStack.Exists(c => c?.identifier == GuestId))
             {
-                log.Warning("请在营业且她不在场、没有排队时预演。");
+                log.Warning(Loc.T("请在营业且她不在场、没有排队时预演。"));
                 return;
             }
             manager.AddNextClient(CreateCustomer(StoreStation.GetDayCounter(), true));
@@ -214,10 +266,9 @@ namespace SaturdayTrick
 
         private StoreClient CreateCustomer(int day, bool rehearsal)
         {
-            var locale = ModHelper.GetCurrentLocale();
-            bool jp = locale != null && locale.Identifier.Code.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
+            RefreshLanguage();
             var client = new StoreClient {
-                identifier = GuestId, displayName = jp ? Japanese : Name, spriteName = PreparePortrait(),
+                identifier = GuestId, displayName = Loc.JapaneseName ? Japanese : Name, spriteName = PreparePortrait(),
                 clientIntent = StoreClient.ClientIntent.DIALOGUE, clientFaction = StoreClient.FACTION_TOURIST,
                 dismissable = true, nonShootable = true, arrestable = false,
                 isBargainAvailable = false, CanReturn = false, CanReturnAsBuyer = false
@@ -227,6 +278,7 @@ namespace SaturdayTrick
             void Arrive()
             {
                 if (!enabled || open != null || StoreStation.GetDayCounter() != day) return;
+                client.displayName = Loc.JapaneseName ? Japanese : Name;
                 bool returning = ModHelper.GetModDataInt(Id, LastVisit, -1) > 0;
                 if (!rehearsal) ModHelper.SetModDataInt(Id, LastVisit, day);
                 try
@@ -247,7 +299,7 @@ namespace SaturdayTrick
                 }
             }
             // The game reads mainDialogue just after OnArrival. Keep a safe exit if setup fails.
-            client.mainDialogue = new Dialogue().SetText(client.displayName, FemmeLines.NoOpener);
+            client.mainDialogue = new Dialogue().SetText(client.displayName, Loc.T(FemmeLines.NoOpener));
             client.OnArrival = Arrive;
             client.OnDismiss = () => { if (open != null && open.Client == client) Cleanup(); };
             return client;
@@ -255,6 +307,7 @@ namespace SaturdayTrick
 
         private void ResetScene()
         {
+            DemonsShot.EndVisit();
             NightRoom.Reset();
             Cleanup();
             if (endingPicture != null)
@@ -268,15 +321,17 @@ namespace SaturdayTrick
         private void CleanupEnding(string id)
         {
             ResetScene();
-            if (id != Ending || !enabled) return;
+            if (!enabled || (id != Ending && id != Intoxicated)) return;
             try
             {
-                if (perdition == null && CustomUIManager.Instance != null)
-                    perdition = CustomUIManager.Instance.GetModSprite(Id, "pgst_perdition", true);
-                if (perdition != null) endingPicture = CounterView.ShowEnding(perdition);
-                else log.Warning("未找到 pgst_perdition.png，保留原生结算画面。");
+                string key = id == Intoxicated ? "pgst_intoxicated" : "pgst_perdition";
+                var art = id == Intoxicated ? intoxicated : perdition;
+                if (art == null && CustomUIManager.Instance != null)
+                    art = CustomUIManager.Instance.GetModSprite(Id, key, true);
+                if (art != null) endingPicture = CounterView.ShowEnding(art);
+                else log.Warning(Loc.F("未找到 {0}.png，保留原生结算画面。", key));
             }
-            catch (Exception ex) { log.Warning("结局插画加载失败 " + ex.Message); }
+            catch (Exception ex) { log.Warning(Loc.T("结局插画加载失败 ") + ex.Message); }
         }
         private void Cleanup()
         {

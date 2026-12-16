@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using UnityEngine;
 using SaturdayTrick;
+using UnityEngine.Localization;
 static partial class Program
 {
     static int checks, wins, losses, proposals, changed;
@@ -75,7 +76,7 @@ static partial class Program
     static void SayBye(){
         if(DuelNow.NextStep==1){
             for(int i=0;i<8;i++){
-                Check(UI.currentDialog.plainText==TableController.FirstLoss[i],"017-024 in sequence");
+                Check(UI.currentDialog.plainText==Loc.T(TableController.FirstLoss[i]),"017-024 in sequence");
                 if(i!=7){UI.ContinueConversation();Tick();}
             }
         }
@@ -89,8 +90,14 @@ static partial class Program
     }
     static void Run(){
         var e=new ModEntry();
-        e.Init(new ModManifest());e.OnEnable();e.OnEnable();ModHook.OnModAssetsLoaded(new LoadedMod());
-        Check(ModHelper.title.Contains("永劫沉沦")&&ModHelper.line==ModEntry.Line,"ending");
+        Locale.current="en";
+        var manifest=new ModManifest();
+        e.Init(manifest);e.OnEnable();e.OnEnable();ModHook.OnModAssetsLoaded(new LoadedMod());
+        TestLanguages(manifest);
+        TestTape();
+        var ending=ModHelper.endings[ModEntry.Ending]();
+        Check(ending.title.Contains("永劫沉沦")&&ending.line==ModEntry.Line,"ending");
+        Check(ModHelper.endings[ModEntry.Intoxicated]()==("为你沉醉  ·  BAD END","“你对我太沉醉了吧？”"),"third night title and line");
         Queue(5);Check(Store.storeClientManager.clientStack.Count==0,"Friday");
         Queue(6);Check(Store.storeClientManager.clientStack.Count==1,"Saturday");
         Arrive();
@@ -133,8 +140,18 @@ static partial class Program
             else Choose(0);
         }
         Check(Store.playerCash==10&&ModHelper.ends==0&&CounterView.endings==0&&ModHelper.files.Count==0,"demo");
+        Check(EmporiumEntry.Instance.items.Count==0,"no practice cassette");
         TestStore();
+        PlayerStore.Instance=new PlayerStore();
+        Check(ModHelper.special!=null && ModHelper.ends==0,"Special page entry");
+        ModHelper.special();ModHelper.special();
+        Check(ModHelper.ends==1 && ModHelper.triggered==ModEntry.Intoxicated &&
+            CounterView.lastEnding.name=="pgst_intoxicated" && Store.data.Count==0,
+            "Special triggers real ending once with no night progress");
+        ModHelper.ends=0;ModHook.OnGameLoadedInit();
+        int priorEndings=CounterView.endings;
         for(int i=0;i<500;i++){
+            Locale.current=new[]{"en","zh-Hant","zh-Hans"}[i%3];
             Difficulty.Current.id=new[]{"cozy","normal","hard","challenge","custom"}[i%5];
             ModHelper.failWrite=i%11==0;
             PlayerStore.Instance=new PlayerStore();ModHelper.ends=ModHelper.earned=ModHelper.paid=0;
@@ -146,29 +163,35 @@ static partial class Program
                 Propose(true);
                 Choose(0);Choose(i%3,i%2==0);
                 Check(Store.playerCash==50+d.Net && d.Net==ModHelper.earned-ModHelper.paid,"cash");
-                Check(CounterView.receipt.Contains("信用点")&&CounterView.receipt.Contains("+"+d.Reward),"reward");
+                Check(CounterView.receipt.Contains(Loc.T("信用点"))&&CounterView.receipt.Contains("+"+d.Reward),"reward");
                 if(d.Phase==Stage.Win||d.Phase==Stage.Perdition){
-                    Check(CounterView.receipt.Contains("经验仅") == ModHelper.failWrite,"XP receipt");
+                    Check(CounterView.receipt.Contains(Loc.T("\n经验仅保存在本局")) == ModHelper.failWrite,"XP receipt");
                     Check(Store.data[ModEntry.Id+"duel.xp."+d.Rules.Mode]==d.XP,"stored XP");
                     if(d.LastBonus>0)Check(CounterView.receipt.Contains("+"+d.LastBonus),"bonus receipt");
                 }
                 switch(d.Phase){
                     case Stage.Win:
+                        Check(ModHelper.GetModDataInt(ModEntry.Id,DemonsShot.Gift,0)==2,"win awards cassette");
                         SayBye();wins++;Check(Store.currentClientInstance==null,"leave");
                         Check(SoulStore.Wins==1 && SoulStore.Waiting && !ModHelper.room.available(),"reward");
                         Queue(6);Check(Store.storeClientManager.clientStack.Count==0,"no return on victory day");
                         break;
                     case Stage.Perdition:
+                        Check(ModHelper.GetModDataInt(ModEntry.Id,DemonsShot.Gift,0)==0,"no cassette for loss");
                         if(UI.currentDialog.choices.Count>0)Choose(0);
-                        End();losses++;Check(ModHelper.ends==1 && CounterView.endings==losses,"native ending once");break;
+                        End();losses++;Check(ModHelper.ends==1 && CounterView.endings==priorEndings+losses &&
+                            CounterView.lastEnding.name=="pgst_perdition","native ending once");break;
                     case Stage.Reveal: Choose(0); break;
                     default:throw new Exception("wrong stage");
                 }
             }
         }
-        ModHook.OnGameOver("rent");Check(CounterView.endings==losses,"unrelated ending");
+        ModHook.OnGameOver("rent");Check(CounterView.endings==priorEndings+losses,"unrelated ending");
         ModHelper.ends=0;PlayerStore.Instance=new PlayerStore();Queue(6);Arrive();e.OnDisable();Restored();
-        Check(ModHook.OnGenerateCustomerEarly==null && ModHelper.demo==null && ModHelper.key==null && SpriteDict.Instance.spriteDictionary.Count==0,"unregister");
+        Check(UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocaleChanged==null,"remove locale event");
+        Check(ModHook.OnGenerateCustomerEarly==null && ModHelper.demo==null && ModHelper.special==null && ModHelper.endings.Count==0 && SpriteDict.Instance.spriteDictionary.Count==0,"unregister");
+        Check(ModHook.OnModItemDirectoryInit==null && ModHelper.tapes.Count==0 && ModHook.OnAfterhourArriveLate==null &&
+            ModHook.OnAfterhourLeaveEarly==null && ModHook.OnGameSaving==null,"remove tape registration, search and debug");
         Check(changed>0 && proposals>changed,"both types of rule change");
         Check(ModHelper.room==null && ModHelper.overkill==null && ModHook.OnWakingUpLate==null && ModHook.OnGameLoadedLate==null && ModHook.OnShutterOpenedLate==null,"cleanup");
         Console.WriteLine($"PASS mocked native choices + original mod sources. {checks} checks, {wins} cash-outs, 0 rematches, {losses} endings, {proposals} proposals, {changed} paid changes.");

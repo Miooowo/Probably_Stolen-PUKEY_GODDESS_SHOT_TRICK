@@ -24,27 +24,27 @@ namespace SaturdayTrick
         public static string Describe(Duel d, bool demo, int balance, int payment, bool saved)
         {
             if (d.Phase == Stage.Left) return "";
-            string units = demo ? "筹码" : "信用点";
-            string notes = $"第 {d.Round} 轮   梵诡 {Math.Min(3,d.Progress)}/3";
+            string units = demo ? Loc.T("筹码") : Loc.T("信用点");
+            string notes = Loc.F("第 {0} 轮   梵诡 {1}/3", d.Round, Math.Min(3,d.Progress));
             if (d.Active != null && d.Phase != Stage.Rule) notes += "   " + d.Active.Name;
-            if (d.Phase == Stage.Rule) notes = $"梵诡   更改 {d.RulePrice}   余 {balance}";
-            if (payment > 0) notes += $"\n已付 {payment} {units}";
+            if (d.Phase == Stage.Rule) notes = Loc.F("梵诡   更改 {0}   余 {1}", d.RulePrice, balance);
+            if (payment > 0) notes += Loc.F("\n已付 {0} {1}", payment, units);
             if (d.Phase == Stage.Bottles && d.Round == 1 && d.Changes == 0 && !demo)
-                notes += "\n你先醉或同醉将结束本局";
+                notes += Loc.T("\n你先醉或同醉将结束本局");
             if (d.Phase == Stage.Cups && d.Notice.Length > 0) notes += "\n" + d.Notice;
-            if (d.Liver > 0) notes += $"\n恶魔之肝   −{d.Liver}";
+            if (d.Liver > 0) notes += Loc.F("\n恶魔之肝   −{0}", d.Liver);
             if (d.Phase == Stage.Win || d.Phase == Stage.Perdition || d.Phase == Stage.Reveal)
             {
                 notes += $"\n{units} +{d.Reward}";
-                if (d.LastBonus > 0) notes += $"   喝吐 +{d.LastBonus}";
+                if (d.LastBonus > 0) notes += Loc.F("   喝吐 +{0}", d.LastBonus);
                 if (d.Phase != Stage.Reveal)
                 {
-                    notes += d.XP == d.Rules.MaxXP && d.LastXP == 0 ? "\n已满级" : $"\n经验 +{d.LastXP}";
-                    if (d.LevelUp) notes += $"   Lv.{d.Level}   酒量 {d.PlayerLimit}";
-                    if (!saved) notes += "\n经验仅保存在本局";
+                    notes += d.XP == d.Rules.MaxXP && d.LastXP == 0 ? Loc.T("\n已满级") : Loc.F("\n经验 +{0}", d.LastXP);
+                    if (d.LevelUp) notes += Loc.F("   Lv.{0}   酒量 {1}", d.Level, d.PlayerLimit);
+                    if (!saved) notes += Loc.T("\n经验仅保存在本局");
                 }
             }
-            if (demo) notes += $"\n预演 · 余 {balance} · 不存进度";
+            if (demo) notes += Loc.F("\n预演 · 余 {0} · 不存进度", balance);
             return notes;
         }
     }

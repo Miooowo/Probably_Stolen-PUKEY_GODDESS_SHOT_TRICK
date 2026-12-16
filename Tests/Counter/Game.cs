@@ -36,20 +36,57 @@ namespace UnityEngine
     public class MonoBehaviour : Object {public GameObject gameObject;public Transform transform=>gameObject.transform;}
     public static class Debug {public static void LogError(object o)=>throw new Exception(o.ToString());public static void LogWarning(object o){}}
 }
-public class AudioManager {public static AudioManager Instance=new();public static bool Exists=>true;public object audioSource2=new(),audioDirectory=new();}
+public class AudioManager {public static AudioManager Instance=new();public static bool Exists=>Instance!=null;public object audioSource2=new(),audioDirectory=new();
+    public bool loaded=true;
+    public bool CanPlay(string key)=>loaded && new LoadedMod().Sounds.ContainsKey(key.Substring(ModEntry.Id.Length+1));
+}
 public static class KeyBindHelper {public static bool back;public static bool GetBackDown()=>back;}
 public interface IMod{void Init(ModManifest m);void OnEnable();void OnDisable();}
-public class ModManifest{public string ID=ModEntry.Id;}
+public class ModManifest{public string ID=ModEntry.Id,Name,Description;}
 public class Difficulty{public static Difficulty Current=new();public string id="normal";}
 public class ModLog{public ModLog(ModManifest m){}public void Log(string l){}public void Warning(string w){}public void Error(object o)=>throw new Exception(o.ToString());}
-public class ConfigEntry<T> {public T Value;}
+public class ConfigEntry<T>
+{
+    public T Value;
+    public event Action<T> OnChanged;
+    public void Set(T value){Value=value;OnChanged?.Invoke(value);}
+}
 public class Settings{
     public static ConfigEntry<bool> pixels,chains;
+    public static ConfigEntry<string> language;
+    public static string[] languages;
+    public static Func<string> languageLabel;
+    public ConfigEntry<string> Define(string s,string value,string section,Func<string> label,string[] choices,Func<string> tooltip=null){
+        languages=choices;languageLabel=label;
+        return language=new ConfigEntry<string>{Value=value};
+    }
     public ConfigEntry<bool> Define(string s,bool value,string section,Func<string> label,Func<string> tooltip=null)
         =>s=="nightChains" ? (chains=new ConfigEntry<bool>{Value=value}) : (pixels=new ConfigEntry<bool>{Value=value});
     public ConfigEntry<int> Define(string s,int n,string section,Func<string> label,int min,int max,Func<string> tooltip=null)=>new ConfigEntry<int>{Value=n};
 }
 public static class ModHelper{
+    public static Dictionary<string,Action> tapes=new();
+    public static System.Collections.IEnumerator search;
+    public static void StartCoroutine(string id,System.Collections.IEnumerator routine){
+        search=routine;search.MoveNext();
+    }
+    public static void MoveItemToFrontCounter(GameItem item){
+        if(EmporiumEntry.Instance.counterFull)return;
+        item.parentInventory=EmporiumEntry.Instance.front;
+        EmporiumEntry.Instance.front.Add(item);
+    }
+    public static void MoveItemToAfterhours(GameItem item){
+        item.parentInventory=EmporiumEntry.Instance.loot;
+        EmporiumEntry.Instance.loot.Add(item);
+    }
+    public static string GetSoundIdentifier(string id,string key)=>id+":"+key;
+    public static GameItem SpawnItem(string id)=>ModItemDirectory.Entries[id]();
+    public static GameItem SetItemOwnerShip(GameItem item,bool owned){item.owned=owned;return item;}
+    public static void MoveItemToInventory(GameItem item){
+        if(EmporiumEntry.Instance.full)return;
+        item.parentInventory=EmporiumEntry.Instance.invElement;
+        EmporiumEntry.Instance.items.Add(item);
+    }
     public static DelegateAfterhourLocation room;
     public static DelegateAfterhourLocation AddAfterhourLocation(string id,string name,Func<string> t,
         Action onArrive, Action onLeave,Action<CustomUIBuilder> buildPanel,string imageKey,string backgroundKey,
@@ -65,30 +102,54 @@ public static class ModHelper{
     }
     public static void PlaySound2(string mod,string key){}
     public const string DEBUG_CATEGORY_SPAWN="Spawn";
-    public static Action demo; public static Locale GetCurrentLocale()=>new Locale();
+    public const string DEBUG_CATEGORY_SPECIAL="Special";
+    public static Action special;
+    public static Action demo; public static UnityEngine.Localization.Locale GetCurrentLocale()=>new UnityEngine.Localization.Locale();
     public static int ends,paid,earned;
-    public static string title,line,key;
+    public static readonly Dictionary<string,Func<(string title,string line)>> endings=new();
+    public static string triggered;
+    public static bool declineEnding;
     public static Settings GetConfig(string id)=>new Settings();
-    public static void AddEnding(string id,string k,Func<string> t, Func<string> l){title=t();line=l();key=k;}
-    public static void RemoveEndings(string id){key=null;}
-    public static bool TriggerEnding(string id,string k){ if(k!=key)throw new Exception("unknown ending");ends++;ModHook.OnGameOver(k);return true;}
+    public static void AddEnding(string id,string k,Func<string> t, Func<string> l)=>endings.Add(k,()=>(t(),l()));
+    public static void RemoveEndings(string id)=>endings.Clear();
+    public static bool TriggerEnding(string id,string k){
+        if(!endings.ContainsKey(k))throw new Exception("unknown ending");
+        if(declineEnding)return false;
+        triggered=k;ends++;ModHook.OnGameOver(k);return true;
+    }
     public static bool IsGameOver()=>ends>0;
     public static Action overkill;
-    public static void AddDebugFunction(string id,string cate,string text,Action f){if(text.Contains("Overkill"))overkill=f;else demo=f;}
-    public static void RemoveDebugFunctions(string id){demo=overkill=null;}
+    public static string specialTitle;
+    public static void AddDebugFunction(string id,string cate,string text,Action f){
+        if(cate==DEBUG_CATEGORY_SPECIAL){special=f;specialTitle=text;}
+        else if(text.Contains("Overkill"))overkill=f;
+        else if(text.Contains("DEMON'S SHOT") && cate==DEBUG_CATEGORY_SPAWN)tapes.Add(text,f);
+        else demo=f;
+    }
+    public static void RemoveDebugFunctions(string id){demo=overkill=special=null;tapes.Clear();}
     public static void SetClientSource(StoreClient c,string id){}
     public static void SetModDataInt(string id,string key,int n)=>PlayerStore.Instance.data[id+key]=n;
     public static int GetModDataInt(string id,string key,int n)=>PlayerStore.Instance.data.GetValueOrDefault(id+key,n);
     public static void AddCredit(int v,bool playSound){PlayerStore.Instance.playerCash+=v;if(v>0)earned+=v;else paid-=v;}
 }
 public static class ModHook {
+    public static Action<string> OnAfterhourArriveLate,OnAfterhourLeaveEarly;
+    public static Action OnGameSaving;
+    public static Action<ModItemDirectory> OnModItemDirectoryInit;
     public static Action OnWakingUpLate;
     public static Action<StoreClientManager> OnGenerateCustomerEarly;
     public static Action<LoadedMod> OnModAssetsLoaded;
     public static Action<string> OnGameOver;
     public static Action OnGameLoadedInit,OnShutterClosedEarly,OnShutterOpenedLate,OnGameLoadedLate;
 }
-public class LoadedMod{public ModManifest Manifest=new ModManifest();public Dictionary<string,Sprite> Sprites=new(){{"femme",new Sprite()},{"pgst_reactions",new Sprite()},{"pgst_perdition",new Sprite()}};}
+public class LoadedMod{public ModManifest Manifest=new ModManifest();
+    public Dictionary<string,object> Sounds=new(){{"pgst_demons_shot",new object()},
+        {"pgst_demons_shotl",new object()},{"pgst_demons_shotd",new object()}};
+    public Dictionary<string,Sprite> Sprites=new(){
+    {"pgst_demons_shot",new Sprite()},
+    {"femme",new Sprite()},{"pgst_reactions",new Sprite()},
+    {"pgst_perdition",new Sprite{name="pgst_perdition"}},
+    {"pgst_intoxicated",new Sprite{name="pgst_intoxicated"}}};}
 public class SpriteDict{public static SpriteDict Instance=new SpriteDict();public Dictionary<string,Sprite> spriteDictionary=new();}
 public class CustomUIManager{
     public static CustomUIManager Instance;
@@ -105,6 +166,7 @@ public class StoreClient{
 }
 public class StoreClientManager{public List<StoreClient> clientStack=new(); public void AddClient(StoreClient s)=>clientStack.Add(s);public void AddNextClient(StoreClient s)=>clientStack.Insert(0,s);}
 public class PlayerStore{
+    public int scavengingAttempts;
     public int lastAfterhourOutingDay=-1;
     public static PlayerStore Instance=new PlayerStore();public static bool HasInstance=>true;
     public enum StoreState{OPEN} public StoreState storeState;
