@@ -1,5 +1,21 @@
 namespace SaturdayTrick
 {
+    // Fixed story beats are shared by both venues and never shuffled.
+    internal static class FemmeStory
+    {
+        internal const string Defeat = "……身为恶魔的我居然输掉了。\n不愧是亲爱的。好厉害……呕。";
+        internal static readonly string[] FirstLoss={
+            "……呃……不行……撑不住了……\n我…………",
+            "……呕……",
+            "呕、呕……呃……呕呕呕！",
+            Defeat,
+            "……不过，你该不会以为\n这就结束了吧……？",
+            "……早着呢……好戏可还在后头呢……\n直到亲爱的彻底死掉为止，永远这样下去……",
+            "——所以下次，要玩得刺激一点哦。",
+            "要是——还想继续的话，记得叫我哦。"
+        };
+    }
+
     // One entry is one native bubble. Keep numbers and instructions in the readout.
     // The short toasts and reactions follow the supplied v1.0.1 Chinese script.
     internal static class FemmeLines
@@ -192,7 +208,7 @@ namespace SaturdayTrick
             "……一杯？\n我堂堂一个酒魔，就这么一……呕！"
         };
         internal static readonly string[] Lost = {
-            "……身为恶魔的我居然输掉了。\n不愧是亲爱的。好厉害……呕。",
+            FemmeStory.Defeat,
             "……呃……不行……撑不住了……\n……亲爱的，别看这边……",
             "我认输……\n……呕。只认这一杯哦？",
             "唔……帮我把头发……\n……嗯。谢谢你，亲爱的……",

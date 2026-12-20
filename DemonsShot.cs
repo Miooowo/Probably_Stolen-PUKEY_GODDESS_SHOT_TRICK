@@ -34,11 +34,15 @@ namespace SaturdayTrick
                 Configure(item);
                 return item;
             }
-            internal void Configure(GameItem item)
+            internal void Localize(GameItem item)
             {
                 item.name = Loc.T(Label);
-                item.shortDescription = "Aiobahn +81 feat. DEMONDICE";
                 item.flavorText = Loc.T("“打烊了还想听？喏，拿回家放吧。”");
+            }
+            private void Configure(GameItem item)
+            {
+                Localize(item);
+                item.shortDescription = "Aiobahn +81 feat. DEMONDICE";
                 item.unitValue = Value;
                 item.SetGameItemType(this == Pristine ? "LUXURY_ITEM" : "ART");
                 CassetteHelper.InitCassetteItem(item, Track);
@@ -52,6 +56,11 @@ namespace SaturdayTrick
         private static readonly Tape[] Tapes = { Pristine, Damaged, Corrupted };
         private enum Destination { DebugBag, RewardBag, Front, Scavenge }
 
+        // 1.0.1.5 lacks this event. Avoid linking either optional accessor at load time.
+        // Watch and Leave still drain accepted searches on those builds.
+        private static readonly System.Reflection.EventInfo Saving = typeof(ModHook).GetEvent("OnGameSaving");
+        private static readonly Action BeforeSave = Flush;
+
         internal static void Enable()
         {
             ModHook.OnModItemDirectoryInit += Register;
@@ -59,7 +68,7 @@ namespace SaturdayTrick
             ModHook.OnAfterhourArriveLate += Arrive;
             ModHook.OnAfterhourLeaveEarly += Leave;
             ModHook.OnGameLoadedLate += RestoreVisit;
-            ModHook.OnGameSaving += Flush;
+            if (Saving?.EventHandlerType == typeof(Action)) Saving.AddEventHandler(null, BeforeSave);
         }
 
         internal static void Disable()
@@ -69,7 +78,7 @@ namespace SaturdayTrick
             ModHook.OnAfterhourArriveLate -= Arrive;
             ModHook.OnAfterhourLeaveEarly -= Leave;
             ModHook.OnGameLoadedLate -= RestoreVisit;
-            ModHook.OnGameSaving -= Flush;
+            if (Saving?.EventHandlerType == typeof(Action)) Saving.RemoveEventHandler(null, BeforeSave);
             EndVisit();
             foreach (var tape in Tapes) tape.Ready = false;
         }
@@ -118,9 +127,15 @@ namespace SaturdayTrick
                 Deliver(Pristine, Destination.Front);
         }
 
-        // One ticket in 200 is half a percentage point. Only complete positive tens count.
-        internal static bool FindsTape(int luck, int ticket) =>
-            ticket < Math.Min(200, 2 + Math.Max(0, luck) / 10);
+        // Exactly 0.666% per accepted search. Luck only affects native loot.
+        internal const int TapeTickets = 100000;
+#if PGST_COUNTER_TEST
+        internal static int TestRolls;
+        private static int Ticket() { TestRolls++; return 0; }
+#else
+        private static int Ticket() => Random.Next(TapeTickets);
+#endif
+        internal static bool FindsTape(int ticket) => ticket >= 0 && ticket < 666;
 
         // Both native search buttons increment this counter once per accepted attempt.
         // Arrive runs after the location resets the counter. Never replay a loaded count.
@@ -132,7 +147,28 @@ namespace SaturdayTrick
         private static Visit current;
         internal static void EndVisit() => current = null;
 
-        private static void RestoreVisit() => Arrive(MapUIManager.Instance?.Current?.Id);
+        private static void RestoreVisit()
+        {
+            Arrive(MapUIManager.Instance?.Current?.Id);
+            RefreshLabels();
+        }
+
+        // Deserialization restores literal text after the factory runs. Never recreate the item.
+        internal static void RefreshLabels()
+        {
+            if (!PlayerStore.HasInstance || EmporiumEntry.Instance == null || EmporiumEntry.Instance.invElement == null) return;
+            var store = EmporiumEntry.Instance;
+            var items = store.GetAllItems();
+            if (store.cassettePlayerElement != null)
+                GraphUtils.CollectAllChildrenType<GameItem>(store.cassettePlayerElement, items);
+            items.AddRange(HiddenStashHelper.GetParkedItems());
+            foreach (var item in items)
+            {
+                if (item == null) continue;
+                foreach (var tape in Tapes)
+                    if (item.identifier == tape.Id) { tape.Localize(item); break; }
+            }
+        }
 
         private static void Arrive(string location)
         {
@@ -167,7 +203,7 @@ namespace SaturdayTrick
             while (visit.Seen < count)
             {
                 visit.Seen++;
-                if (FindsTape(HealthData.GetLuck(), Random.Next(200)))
+                if (FindsTape(Ticket()))
                     Deliver(Corrupted, Destination.Scavenge);
             }
         }

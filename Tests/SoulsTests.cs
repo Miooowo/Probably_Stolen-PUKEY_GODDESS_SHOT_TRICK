@@ -25,7 +25,7 @@ partial class Program
         for(int i=7;i<=13;i++)s.Rank[i]=1;
         for(int i=16;i<=19;i++)s.Rank[i]=1;
         var d=new Duel(new Fixed(90),20,120,new Progression("normal"),0,12,s);
-        Check(d.Story==5 && s.HandSize==5 && s.Capacity==66 && d.PlayerLimit==81 && d.Hand.Count==2,"perks stack");
+        Check(d.Story==5 && s.HandSize==4 && s.Capacity==66 && d.PlayerLimit==81 && d.Hand.Count==1,"perks stack");
         Check(d.Need(Card.Inspect)==0 && d.Power(Card.Inspect)==1 && d.Bonus==240 && d.Reward==12,"blessed and miser");
         Set(d,"Player",34);Check(d.Power(Card.Inspect)==4 && d.Power(Card.Heaven)==3,"automatic rank");
         for(int i=0;i<5;i++)Check(d.Change(0,out int delta)&&delta==0,"extra free change");
@@ -33,7 +33,7 @@ partial class Program
         for(int i=0;i<4;i++)Check(d.Change(0,out _),"free per round");
         Check(d.ChangePrice==20,"first free per visit");
         s.Consume();
-        Check(s.Rank[0]==4 && s.Free==3 && s.Capacity==60 && s.Income==1 && s.HandSize==5,"expires only temporary");
+        Check(s.Rank[0]==4 && s.Free==3 && s.Capacity==60 && s.Income==1 && s.HandSize==4,"expires only temporary");
         var rng=new Random(7312);
         for(int n=0;n<10000;n++){
             var book=new Souls();

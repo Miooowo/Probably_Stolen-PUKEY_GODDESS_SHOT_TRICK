@@ -3,9 +3,14 @@
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <NuGetAudit>false</NuGetAudit>
+    <DefineConstants>$(DefineConstants);PGST_COUNTER_TEST</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\DemonsShot.cs" />
+    <Compile Include="..\..\ReportText.cs" />
+    <Compile Include="..\..\HellBar.cs;..\..\HellBarLayout.cs" />
+    <Compile Include="..\..\BarVisit.cs;..\..\BarCanvas.cs" />
+    <Compile Include="..\..\BarMotion.cs;..\..\BarPlayback.cs;..\..\BarDuel.cs;..\..\BarBoard.cs" />
     <Compile Include="..\..\Loc.cs;..\..\Translations.cs" />
     <Compile Include="..\..\SoulInput.cs;..\..\NightReel.cs" />
     <Compile Include="..\..\ModEntry.cs;..\..\Duel.cs;..\..\TableController.cs" />

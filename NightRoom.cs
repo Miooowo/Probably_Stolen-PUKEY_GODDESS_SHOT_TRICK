@@ -6,6 +6,8 @@ namespace SaturdayTrick
     {
         const string Room=ModEntry.Id+".door";
         static DelegateAfterhourLocation room;
+        // The film may also run on top of a bar visit, without another Travel.
+        static DelegateAfterhourLocation filmLocation;
         static NightScreen screen;
         static bool previewing;
         static int previewDay=-1,visitDay,previewMemoDay=-1;
@@ -20,6 +22,7 @@ namespace SaturdayTrick
             Phase=NightPhase.Closed;
             ready=false;
             reel=null;
+            filmLocation=null;
             previewing=false;
             previewDay=-1;
             previewMemoDay=-1;
@@ -38,10 +41,6 @@ namespace SaturdayTrick
                 Tell(Loc.T("请在店内或夜间出行地图上开启测试。"));
                 return;
             }
-            if(PlayerStore.Instance.lastAfterhourOutingDay==day){
-                Tell(Loc.T("今晚已经外出过了，请明天再试。"));
-                return;
-            }
             if(SoulStore.CanEnter(day)){
                 Tell(Loc.T("梵已经在后屋了。今晚可正常推进剧情。"));
                 return;
@@ -56,8 +55,8 @@ namespace SaturdayTrick
         {
             if(Active || !PlayerStore.HasInstance || ModHelper.IsGameOver())return false;
             int day=StoreStation.GetDayCounter();
-            return SoulStore.CanEnter(day) || (day>0 && previewDay==day &&
-                PlayerStore.Instance.lastAfterhourOutingDay!=day);
+            // A bar invitation is resolved in place, never as a second map trip.
+            return day>0 && ((SoulStore.CanEnter(day) && SoulStore.Read("barAwardDay",-1)!=day) || previewDay==day);
         }
 
         static void Enter()
@@ -65,21 +64,42 @@ namespace SaturdayTrick
             if(Active)return;
             int day=StoreStation.GetDayCounter();
             // The game records the outing before calling Arrive. A real win takes priority.
-            bool actual=SoulStore.VisitRoom(day);
-            previewing=!actual && day>0 && previewDay==day;
-            previewDay=-1;
-            if(!actual && !previewing)return;
-            visitDay=day;
-            reel=new NightReel(ModEntry.Chains,showUnlock:SoulStore.CompletedNights==0);
-            ready=false;
-            Phase=NightPhase.Film;
+            bool actual=SoulStore.CanEnter(day);
+            if(actual || (day>0 && previewDay==day)) StartFilm(room,day,!actual);
+        }
+
+        internal static bool FollowFromBar(DelegateAfterhourLocation bar)
+        {
+            int day=StoreStation.GetDayCounter();
+            if(Active || bar==null || MapUIManager.Instance.Current!=bar ||
+               !SoulStore.CanEnter(day) || SoulStore.Read("barAwardDay",-1)!=day)return false;
+            return StartFilm(bar,day,false);
+        }
+
+        internal static void LeaveBar(DelegateAfterhourLocation bar)
+        {
+            if(bar!=null && filmLocation==bar)Reset();
+        }
+
+        static bool StartFilm(DelegateAfterhourLocation origin,int day,bool preview)
+        {
             try{
+                visitDay=day;
+                previewing=preview;
+                filmLocation=origin;
+                reel=new NightReel(ModEntry.Chains,showUnlock:SoulStore.CompletedNights==0);
+                ready=false;
                 screen=NightScreen.Create(previewing);
-                // OpenLocationPanel enables this object instead of adding a floating return window.
-                room.panelObject=screen.Panel;
+                if(origin==room)room.panelObject=screen.Panel;
+                else screen.Blackout();
+                if(!previewing && !SoulStore.VisitRoom(day)){Reset();return false;}
+                previewDay=-1;
+                Phase=NightPhase.Film;
+                return true;
             }catch(System.Exception ex){
                 Reset();
                 Debug.LogWarning(Loc.T("[SaturdayTrick] 后屋画面载入失败。")+ex);
+                return false;
             }
         }
         internal static void Register()
@@ -145,7 +165,7 @@ namespace SaturdayTrick
                 else screen.Hide();
                 return;
             }
-            if(Phase==NightPhase.Memo ? map.IsOutside : map.Current!=room){Reset();return;}
+            if(Phase==NightPhase.Memo ? map.IsOutside : map.Current!=filmLocation){Reset();return;}
             if(!ready){
                 // Discard the press that opened the room or closed another window.
                 ready=true;
@@ -171,7 +191,7 @@ namespace SaturdayTrick
         static void Step(bool skip)
         {
             var map=MapUIManager.Instance;
-            if(Phase!=NightPhase.Film || !TakeInput(map) || map.Current!=room)return;
+            if(Phase!=NightPhase.Film || !TakeInput(map) || map.Current!=filmLocation)return;
             if(!reel.Step(skip)){
                 var outcome=previewing
                     ? (SoulStore.CompletedNights==0 ? NightOutcome.Unlock : NightOutcome.Return)
@@ -197,7 +217,7 @@ namespace SaturdayTrick
         {
             var map=MapUIManager.Instance;
             if((Phase!=NightPhase.Unlock && Phase!=NightPhase.Memo) || !TakeInput(map))return;
-            if(Phase==NightPhase.Unlock && map.Current==room)ReturnToShop();
+            if(Phase==NightPhase.Unlock && map.Current==filmLocation)ReturnToShop();
             else if(Phase==NightPhase.Memo && !map.IsOutside && screen.Panel.activeSelf){
                 if(!previewing)SoulStore.AcknowledgeMemo();
                 Reset();
@@ -208,15 +228,16 @@ namespace SaturdayTrick
         {
             Phase=NightPhase.Returning;
             screen.Blackout();
-            MapUIManager.Instance.ReturnNow();
+            ModHelper.ReturnFromAfterhour();
         }
 
         internal static void Recover(NightScreen owner)
         {
             if(owner!=screen)return;
             var map=MapUIManager.Instance;
+            var origin=filmLocation;
             Reset();
-            if(map!=null && map.Current==room && !map.IsInTransit)map.ReturnNow();
+            if(map!=null && origin!=null && map.Current==origin && !map.IsInTransit)ModHelper.ReturnFromAfterhour();
         }
 
         internal static void Remove(){

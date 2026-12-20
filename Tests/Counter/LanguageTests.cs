@@ -59,6 +59,7 @@ static partial class Program
             var ending=get();
             Check(Latin(ending.title) && Latin(ending.line) && ending.title.Contains("BAD END"),"English ending");
         }
+        foreach (var key in FemmeStory.FirstLoss) Check(Latin(Loc.T(key)), "shared defeat scene");
         foreach(var field in typeof(FemmeLines).GetFields(System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)){
             foreach(var key in field.GetValue(null) as string[] ?? new[]{(string)field.GetValue(null)})
                 Check(Loc.Catalog.ContainsKey(key) && Latin(Loc.T(key)),"dialogue pool entry "+field.Name);

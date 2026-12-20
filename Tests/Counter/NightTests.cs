@@ -113,7 +113,7 @@ static partial class Program
         Check(!view.Panel.activeSelf && NightRoom.Phase==NightPhase.Memo,"menu above note");
         StoreUIManager.Instance.gameOptionUIManager.IsOpen=false;
         Frame(space:true);Frame();NightRoom.Confirm();NightRoom.Confirm();Frame();
-        Check(!NightRoom.Active && view.closed && !view.Panel.activeSelf && !room.discovered(),"note closed once");
+        Check(!NightRoom.Active && view.closed && !view.Panel.activeSelf && !ModHelper.room.discovered(),"note closed once");
         ModHook.OnWakingUpLate();ModHook.OnGameLoadedLate();
         Check(!NightRoom.Active,"read note stays closed");
     }

@@ -4,6 +4,8 @@ namespace SaturdayTrick
 {
     internal enum Stage { Bottles, Cups, Reveal, Win, Perdition, Left, Rule }
 
+    internal enum LossState { Pending, NoCandle, Tie, Frozen, Restroom, Mirror, Tainted }
+
     // One instance per visit. Never consume the base game's global random stream.
     internal sealed partial class Duel
     {
@@ -12,6 +14,8 @@ namespace SaturdayTrick
         public int PendingXP { get; private set; }
         public int LastXP { get; private set; }
         public int Level => Rules.LevelAt(XP);
+        // Final XP is awarded after the drink. It cannot retroactively save a loss.
+        internal int EntryLevel { get; }
         public bool LevelUp { get; private set; }
         public int PlayerLimit { get; private set; }
         public int GuestLimit { get; private set; }
@@ -72,11 +76,14 @@ namespace SaturdayTrick
             this.bonus = bonus;
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             XP = Math.Min(Rules.MaxXP, Math.Max(0, xp));
+            EntryLevel = Level;
             NextStep = Math.Min(Rules.LastStep, Math.Max(0, step));
             Story = Math.Min(5,1+Math.Max(0,step)/3);
             Powers = powers ?? new Souls();
             PlayerLimit = 14 + Level + Powers.Capacity;
             extraFree = Powers.Free;
+            int startingCards = Level >= 15 ? 2 : Level >= 6 ? 1 : 0;
+            for (int i=0;i<startingCards;i++) hand.Add(BasicReward(rng.Next(100)));
             if (Powers.Rank[Souls.Blessed]>0) hand.Add(rng.Next(2)==0?Card.Pair:Card.Cool);
             GuestLimit = NextGuestLimit;
             Deal();
@@ -84,6 +91,18 @@ namespace SaturdayTrick
 
         public static bool Due(int day, int visitedDay, bool inQueue) =>
             day > 0 && day % 7 == 6 && day != visitedDay && !inQueue;
+
+        // The bar's aperitif is not a scored cup: no XP, trick counter or payout.
+        internal bool CanSip => Phase == Stage.Bottles && Round == 1 && Changes == 0 &&
+            Player == 0 && Guest == 0;
+
+        internal bool Sip()
+        {
+            if (!CanSip) return false;
+            Player++;
+            Guest++;
+            return true;
+        }
 
         public static int MixFor(int roll)
         {
@@ -214,10 +233,13 @@ namespace SaturdayTrick
 
         public bool Next()
         {
-            if (Phase != Stage.Reveal) return false;
+            if (Phase != Stage.Reveal || Excess > 0) return false;
             LastXP = 0;
             LevelUp = false;
             Round++;
+            Active = null;
+            Allowed = Card.None;
+            draws.Clear();
             if (Progress >= 3)
             {
                 Progress -= 3;

@@ -14,9 +14,14 @@ public class EmporiumEntry
     public object invElement=new();
     public bool full,counterFull;
     public List<GameItem> items=new(),front=new(),loot=new();
+    public List<GameItem> cassettePlayerElement=new();
+    public List<GameItem> GetAllItems()=>items.Concat(front).Concat(loot).ToList();
 }
+public static class GraphUtils { public static void CollectAllChildrenType<T>(List<T> slot,List<T> all)=>all.AddRange(slot); }
+public static class HiddenStashHelper { public static List<GameItem> GetParkedItems()=>parked; public static List<GameItem> parked=new(); }
 public class GameItem
 {
+    public string identifier;
     public string name,shortDescription,flavorText,track,sprite,kind;
     public long unitValue;
     public bool owned,sounds;
@@ -26,7 +31,7 @@ public class GameItem
     public bool IsTag(string tag)=>tag==CassetteHelper.CASSETTE_TAG && track!=null;
     public void Destroy(){if(parentInventory!=null)throw new Exception("destroyed inventory item");}
 }
-public static class ItemDirectory {public static GameItem CreateEmptyItem(string id)=>new();}
+public static class ItemDirectory {public static GameItem CreateEmptyItem(string id)=>new(){identifier=id};}
 public class ModItemDirectory
 {
     public static Dictionary<string,Func<GameItem>> Entries=new();
@@ -62,11 +67,30 @@ static partial class Program
                 "playable tape "+suffix);
         }
         Check(State()==0 && Store.data.Count==0 && inv.front.Count==0,"F9 leaves all gifts unclaimed");
-        inv.items.Clear();
+        var damaged=inv.items[1];
+        var other=new GameItem{identifier=DemonsShot.ItemId+"other",name="Other"};
+        inv.front.Add(other);
+        inv.cassettePlayerElement.Add(inv.items[0]);
+        HiddenStashHelper.parked.Add(inv.items[2]);
+        inv.items.RemoveAt(2);
+        inv.items.RemoveAt(0);
         Settings.language.Set(Loc.English);
+        Check(damaged.name=="Music Cassette - DEMON'S SHOT (Damaged)" &&
+            inv.cassettePlayerElement[0].name.EndsWith("(Pristine)") &&
+            HiddenStashHelper.parked[0].name.EndsWith("(Corrupted)") && other.name=="Other","refresh only owned mod ids");
+        damaged.name="音乐磁带 - DEMON'S SHOT（受损）";
+        damaged.flavorText="旧描述";
+        damaged.unitValue=67;
+        ModHook.OnGameLoadedLate();
+        Check(damaged.name.EndsWith("(Damaged)") && damaged.flavorText.Contains("last call") &&
+            damaged.unitValue==67 && damaged.track.EndsWith("shotl") && State()==0 && inv.items.Single()==damaged,
+            "reload replaces text only");
         Check(ModHelper.tapes.Count==3 && ModHelper.tapes.ContainsKey("Music Cassette - DEMON'S SHOT (Pristine)") &&
             ModHelper.SpawnItem(DemonsShot.ItemId+"d").name=="Music Cassette - DEMON'S SHOT (Corrupted)","English tapes");
         Settings.language.Set(Loc.Traditional);
+        Check(damaged.name.Contains("受損") && damaged.flavorText.Contains("打烊了還想聽"),"live traditional tape");
+        inv.items.Clear(); inv.front.Clear();inv.cassettePlayerElement.Clear();HiddenStashHelper.parked.Clear();
+        TestReportText();
         Check(ModHelper.tapes.Count==3 && ModHelper.tapes.ContainsKey("音樂錄音帶 - DEMON'S SHOT（受損）") &&
             ModHelper.SpawnItem(DemonsShot.ItemId+"l").name=="音樂錄音帶 - DEMON'S SHOT（受損）","Traditional tapes");
         Settings.language.Set(Loc.Auto);
@@ -112,15 +136,15 @@ static partial class Program
 
     static void TestSearch()
     {
-        foreach(var pair in new[]{(-20,2),(0,2),(9,2),(10,3),(19,3),(20,4),(50,7),(100,12),(1980,200),(int.MaxValue,200)})
-            Check(Enumerable.Range(0,200).Count(x=>DemonsShot.FindsTape(pair.Item1,x))==pair.Item2,
-                "exact ticket count "+pair.Item1);
+        Check(Enumerable.Range(0,100000).Count(DemonsShot.FindsTape)==666 &&
+              DemonsShot.FindsTape(665) && !DemonsShot.FindsTape(666),"exact 0.666 percent");
+        DemonsShot.TestRolls=0;
         var inv=EmporiumEntry.Instance;
         var map=MapUIManager.Instance;
         HealthData.luck=1980;HealthData.reads=0;
         map.Current=new DelegateAfterhourLocation{Id="other"};
         ModHook.OnAfterhourArriveLate("other");
-        Store.scavengingAttempts=1;ModHook.OnGameSaving();
+        Store.scavengingAttempts=1;ModHook.RaiseGameSaving();
         Check(inv.loot.Count==0 && HealthData.reads==0,"no effect outside dumping ground");
         map.Current.Id="dumping_ground";
         Store.scavengingAttempts=0;
@@ -128,17 +152,23 @@ static partial class Program
         var first=ModHelper.search;
         first.MoveNext();first.MoveNext();
         Check(inv.loot.Count==0 && HealthData.reads==0,"no roll on blocked attempt or idle frame");
-        Store.scavengingAttempts=3;first.MoveNext();first.MoveNext();ModHook.OnGameSaving();
-        Check(inv.loot.Count==3 && HealthData.reads==3 && inv.loot.All(x=>x.track.EndsWith("shotd") && x.unitValue==35),
+        Store.scavengingAttempts=3;ModHook.RaiseGameSaving();
+#if LEGACY_MODHOOK
+        Check(ModHook.SavingListeners==0 && HealthData.reads==0,"no pre-save event in legacy builds");
+#else
+        Check(ModHook.SavingListeners==1 && DemonsShot.TestRolls==3 && HealthData.reads==0,"save drains all pending searches before the next frame");
+#endif
+        first.MoveNext();first.MoveNext();ModHook.RaiseGameSaving();
+        Check(inv.loot.Count==3 && DemonsShot.TestRolls==3 && HealthData.reads==0 && inv.loot.All(x=>x.track.EndsWith("shotd") && x.unitValue==35),
             "each accepted attempt rolls once, batched and no duplicate on save");
         ModHook.OnGameLoadedInit();ModHook.OnGameLoadedLate();
         first.MoveNext();ModHelper.search.MoveNext();
-        Check(inv.loot.Count==3 && HealthData.reads==3,"restore cannot replay searches");
+        Check(inv.loot.Count==3 && DemonsShot.TestRolls==3 && HealthData.reads==0,"restore cannot replay searches");
         Store.scavengingAttempts++;ModHook.OnAfterhourLeaveEarly("dumping_ground");
         map.Current=null;Store.scavengingAttempts++;ModHelper.search.MoveNext();
-        Check(inv.loot.Count==4 && HealthData.reads==4 && Store.data.Count==0 &&
+        Check(inv.loot.Count==4 && DemonsShot.TestRolls==4 && HealthData.reads==0 && Store.data.Count==0 &&
             inv.items.Count==0 && inv.front.Count==0,"flush last attempt and stop before leaving");
         HealthData.luck=0;inv.loot.Clear();PlayerStore.Instance=new PlayerStore();
-        Console.WriteLine("PASS scavenging: 0/9/10/19/20/50/100 luck = 2/2/3/3/4/7/12 of 200. No idle, other area or reload duplicates.");
+        Console.WriteLine("PASS scavenging: 666/100000, no luck reads. No idle, other area or reload duplicates.");
     }
 }

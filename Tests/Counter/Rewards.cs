@@ -4,7 +4,7 @@ using SaturdayTrick;
 
 namespace SaturdayTrick
 {
-    static class Afterglow {public static void Ensure(){} public static void Stop(){}}
+    static partial class Afterglow {public static void Ensure(){} public static void Stop(){}}
 }
 public class DelegateAfterhourLocation
 {
@@ -77,7 +77,7 @@ static partial class Program
         SoulStore.Award(d,new Roller(0),48);
         SoulStore.Write("host0",42);
         Check(!SoulStore.Decline(-1,0) && !SoulStore.Decline(0,1),"ignore invalid and stale offers");
-        Check(SoulStore.Decline(0,Souls.Silver) && SoulStore.Load().HandSize==3 &&
+        Check(SoulStore.Decline(0,Souls.Silver) && SoulStore.Load().HandSize==2 &&
             SoulStore.Read("host0")==-1 && SoulStore.Slot(1)==0 && SoulStore.Slot(2)==1,"decline free key only");
         Check(!SoulStore.Decline(0,Souls.Silver) && !SoulStore.Decline(0,-1) &&
             !SoulStore.Buy(0,Souls.Silver,48),"cannot reuse dismissed offer");
@@ -123,9 +123,25 @@ static partial class Program
         Settings.pixels.Value=true;
         Console.WriteLine("PASS both portrait fallbacks and 100 independent visits with pixel CG.");
         Check(bunnies==85,"exactly 85/100");
-        Store.playerCash=30;
-        Check(SoulStore.Bargain() && SoulStore.Bargain() && SoulStore.Bargain() && !SoulStore.Bargain() &&
-              Store.playerCash==0 && SoulStore.Load().Capacity==25,"mirror");
+        PlayerStore.Instance=new PlayerStore{playerCash=30};
+        SoulStore.Write("candles",3);
+        for(int i=0;i<4;i++)
+        {
+            var loss=new Duel(new Random(i),20,120,new Progression("normal"),new Progression("normal").Threshold(10),0,SoulStore.Load());
+            SoulStore.RestoreCandles(loss);
+            typeof(Duel).GetProperty("Phase").SetValue(loss,Stage.Perdition);
+            loss.Practice=true;
+            SoulStore.ResolveLoss(loss);
+            Check(loss.Candles==3-i && loss.Loss==LossState.Pending,"practice cannot spend candles");
+            loss.Practice=false;
+            SoulStore.ResolveLoss(loss);
+            SoulStore.ResolveLoss(loss);
+            Check(loss.Candles==Math.Max(0,2-i) && !SoulStore.Bargain(loss),"one candle per loss");
+            if(i<3) Check(loss.VisitMirror(true) && SoulStore.Bargain(loss) && !SoulStore.Bargain(loss) &&
+                !loss.VisitMirror(true) && loss.CanExitRestroom,"one deal per visit");
+            else Check(loss.Loss==LossState.Frozen && !loss.VisitMirror(true),"curse cap");
+        }
+        Check(Store.playerCash==0 && SoulStore.Load().Capacity==25,"mirror");
         SoulStore.Write("rank0",5);SoulStore.Write("rank18",1);
         var snapshot=SoulStore.Load();SoulStore.Commit();
         Check(snapshot.Income==2 && SoulStore.Load().Income==1 && SoulStore.Load().Rank[0]==4,"one visit buffs");
@@ -192,27 +208,46 @@ static partial class Program
         Queue(55);Arrive();
         d=DuelNow;
         Check(d.Player==0 && d.Guest==0 && d.GuestLimit==72 && d.ChangePrice==0 && !room.available(),"following Saturday");
-        Choose(0);
         typeof(Duel).GetProperty("Player").SetValue(d,2);
         var hand=(System.Collections.Generic.List<Card>)d.Hand;
+        hand.Clear();
+        d.Powers.Rank[Souls.Silver]=d.Powers.Rank[Souls.Gold]=1;
         hand.AddRange(new[]{Card.Inspect,Card.Cool,Card.Heaven,Card.Pair});
-        Choose(3);Check(UI.currentDialog.choices.Count==5,"page one");
-        Choose(3);Check(d.HandPage==3 && UI.currentDialog.choices.Count==4,"page two");
-        Choose(0);Choose(2,true);
+        Choose(0);Choose(3);Check(UI.currentDialog.choices.Count==5,"page one");
+        Choose(3);Check(d.HandPage==3 && UI.currentDialog.choices.Count==3,"page two");
+        Choose(1);Check(d.HandPage==0,"return to first page");
+        Choose(2);Choose(2,true);
         Check(d.CoinPending && !CounterView.clickable && UI.currentDialog.choices.Count==1,"coin");
         Choose(0);Check(!d.CoinPending && d.Visible(2),"coin stopped");
-        Choose(3);Choose(3);Choose(0);int cash=Store.playerCash;
+        Choose(3);Choose(2);int cash=Store.playerCash;
         Choose(0,true);
         Check(!UI.currentDialog.choices[0].enabled() && Store.playerCash==cash && d.FirstCup==0 && d.Phase==Stage.Cups,"pair first");
         CounterView.pick(0);
         Choose(1,true);Check(d.HerCup==2 && d.Progress==1 && d.Phase==Stage.Reveal,"pair second");
         ModHook.OnShutterClosedEarly();Store.DismissCurrentClient();Restored();
-        PlayerStore.Instance=new PlayerStore();Queue(6);Arrive();ReadHelp();Choose(0);
+        PlayerStore.Instance=new PlayerStore();
+        ModHelper.SetModDataInt(ModEntry.Id,"duel.xp.normal",new Progression("normal").Threshold(3));
+        SoulStore.Write("rank0",1);Queue(6);Arrive();ReadHelp();Choose(0);
         typeof(Duel).GetProperty("Player").SetValue(DuelNow,DuelNow.PlayerLimit-1);
         Choose(2);cash=Store.playerCash;
-        Check(DuelNow.Phase==Stage.Perdition && UI.currentDialog.choices.Count==2,"mirror appears");
-        Choose(1);End();
+        Check(DuelNow.Phase==Stage.Perdition && DuelNow.Loss==LossState.Restroom && DuelNow.Candles==0 &&
+            UI.currentDialog.choices.Count==2,"old save has a candle");
+        Choose(1);Choose(0);Check(Store.playerCash==cash && SoulStore.Load().Rank[15]==0,"back without bargain");
+        Choose(1);Choose(1);
+        Check(UI.currentDialog.plainText==Duel.Tainted && UI.currentDialog.choices.Count==1,"one purchase and exit");
+        Choose(0);End();
         Check(ModHelper.ends==0 && Store.playerCash==cash-10 && SoulStore.Load().Rank[15]==1 && !SoulStore.Waiting,"mirror consequence");
-        Console.WriteLine("PASS native overkill invitation, one night, next Saturday, 5 cards, coin, pair, loss bargain.");
+        PlayerStore.Instance=new PlayerStore();
+        ModHelper.SetModDataInt(ModEntry.Id,"duel.xp.normal",new Progression("normal").Threshold(3));
+        Queue(6);Arrive();ReadHelp();
+        PrepareTriple(DuelNow,-1,true);
+        Choose(0);Choose(1,true);
+        Store.playerCash=0;
+        Choose(1);
+        Check(!UI.currentDialog.choices[1].enabled(),"native mirror cannot overdraw");
+        Choose(0);Choose(0);End();
+        Check(ModHelper.ends==0 && SoulStore.Read("candlesSpent")==1 && SoulStore.Load().Rank[15]==0 && Store.playerCash==0,
+            "can refuse at zero credits and leave without ending");
+        Console.WriteLine("PASS native overkill invitation, one night, next Saturday, 4 cards, coin, pair, loss bargain.");
     }
 }

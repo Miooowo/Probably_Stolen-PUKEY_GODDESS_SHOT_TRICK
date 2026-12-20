@@ -12,12 +12,12 @@ namespace UnityEngine
         public static bool operator ==(Object a,Object b)=>ReferenceEquals(a,b) || (a is null && b.destroyed) || (b is null && a.destroyed);
         public static bool operator !=(Object a,Object b)=>!(a==b);
     }
-    public static class Mathf {public static float Max(float x,float y)=>Math.Max(x,y);}
-    public struct Vector2 { public Vector2(float x,float y){}}
-    public struct Vector3 { public Vector3(float x,float y,float z){}}
+    public static partial class Mathf {public static float Max(float x,float y)=>Math.Max(x,y);}
+    public record struct Vector2(float x,float y);
+    public record struct Vector3(float x,float y,float z) {public static Vector3 one=>new(1,1,1); public static Vector3 operator *(Vector3 v,float s)=>new(v.x*s,v.y*s,v.z*s);}
     public class Transform {public void SetParent(Transform t,bool other){} public Vector3 localPosition;}
     public enum FilterMode{Point,Bilinear}
-    public class Texture { public FilterMode filterMode=FilterMode.Bilinear; }
+    public class Texture { public int width=128,height=256; public FilterMode filterMode=FilterMode.Bilinear; }
     public class Sprite : Object {public string name;public Texture texture=new(); public (float width,float height) rect=(1254,1254); public static Sprite Create(object a, object b, Vector2 c, float d, int e, SpriteMeshType f)=>new Sprite();}
     public enum SpriteMeshType{FullRect}
     public class SpriteRenderer: MonoBehaviour {public int sortingLayerID,sortingOrder;public Sprite sprite;}
@@ -27,10 +27,12 @@ namespace UnityEngine
         public static bool down;
         public static bool GetKeyDown(KeyCode key)=>key==KeyCode.Space && down;
     }
-    public class GameObject : Object { public static TableController Current;
+    public partial class GameObject : Object { public static TableController Current;
+        public object rows;
+        public T[] GetComponentsInChildren<T>(bool inactive)=>(T[])rows;
         public bool activeSelf;
         public GameObject(string s){} public bool activeInHierarchy;public int layer;public Transform transform=new Transform();public MonoBehaviour obj;
-        public T AddComponent<T>() where T:MonoBehaviour,new(){var v=new T();v.gameObject=this;obj=v;if(v is TableController t) Current=t; return v;}
+        public T AddComponent<T>() where T:MonoBehaviour,new(){var v=new T();v.gameObject=this;obj=v;components.Add(v);if(v is TableController t) Current=t; return v;}
         public void SetActive(bool a){activeSelf=activeInHierarchy=a;}
     }
     public class MonoBehaviour : Object {public GameObject gameObject;public Transform transform=>gameObject.transform;}
@@ -87,12 +89,17 @@ public static class ModHelper{
         item.parentInventory=EmporiumEntry.Instance.invElement;
         EmporiumEntry.Instance.items.Add(item);
     }
-    public static DelegateAfterhourLocation room;
+    public static DelegateAfterhourLocation room,bar;
     public static DelegateAfterhourLocation AddAfterhourLocation(string id,string name,Func<string> t,
         Action onArrive, Action onLeave,Action<CustomUIBuilder> buildPanel,string imageKey,string backgroundKey,
-        Func<bool> isDiscovered,Func<bool> isAvailable)=>room=new DelegateAfterhourLocation{
-            enter=onArrive,leave=onLeave,build=buildPanel,available=isAvailable,discovered=isDiscovered};
-    public static void RemoveAfterhourLocations(string id){room=null;}
+        Func<bool> isDiscovered,Func<bool> isAvailable){
+        var target=new DelegateAfterhourLocation{Id=name,enter=onArrive,leave=onLeave,
+            build=buildPanel,available=isAvailable,discovered=isDiscovered};
+        if(name==HellBar.Id)bar=target;else room=target;
+        return target;
+    }
+    public static void ReturnFromAfterhour()=>MapUIManager.Instance.Return();
+    public static void RemoveAfterhourLocations(string id){room=bar=null;}
     public static Dictionary<string,string> files=new();
     public static bool failWrite;
     public static string ReadModDataFileText(string id,string name)=>files.GetValueOrDefault(id+name);
@@ -119,14 +126,16 @@ public static class ModHelper{
     }
     public static bool IsGameOver()=>ends>0;
     public static Action overkill;
+    public static readonly Dictionary<string,Action> cards=new();
     public static string specialTitle;
     public static void AddDebugFunction(string id,string cate,string text,Action f){
         if(cate==DEBUG_CATEGORY_SPECIAL){special=f;specialTitle=text;}
         else if(text.Contains("Overkill"))overkill=f;
         else if(text.Contains("DEMON'S SHOT") && cate==DEBUG_CATEGORY_SPAWN)tapes.Add(text,f);
+        else if(cate==DEBUG_CATEGORY_SPAWN && text.Contains(" / ") && !text.Contains("  /  "))cards.Add(text,f);
         else demo=f;
     }
-    public static void RemoveDebugFunctions(string id){demo=overkill=special=null;tapes.Clear();}
+    public static void RemoveDebugFunctions(string id){demo=overkill=special=null;tapes.Clear();cards.Clear();}
     public static void SetClientSource(StoreClient c,string id){}
     public static void SetModDataInt(string id,string key,int n)=>PlayerStore.Instance.data[id+key]=n;
     public static int GetModDataInt(string id,string key,int n)=>PlayerStore.Instance.data.GetValueOrDefault(id+key,n);
@@ -134,7 +143,14 @@ public static class ModHelper{
 }
 public static class ModHook {
     public static Action<string> OnAfterhourArriveLate,OnAfterhourLeaveEarly;
-    public static Action OnGameSaving;
+#if LEGACY_MODHOOK
+    public static int SavingListeners => 0;
+    public static void RaiseGameSaving() { }
+#else
+    public static event Action OnGameSaving;
+    public static int SavingListeners => OnGameSaving?.GetInvocationList().Length ?? 0;
+    public static void RaiseGameSaving() => OnGameSaving?.Invoke();
+#endif
     public static Action<ModItemDirectory> OnModItemDirectoryInit;
     public static Action OnWakingUpLate;
     public static Action<StoreClientManager> OnGenerateCustomerEarly;
@@ -146,6 +162,10 @@ public class LoadedMod{public ModManifest Manifest=new ModManifest();
     public Dictionary<string,object> Sounds=new(){{"pgst_demons_shot",new object()},
         {"pgst_demons_shotl",new object()},{"pgst_demons_shotd",new object()}};
     public Dictionary<string,Sprite> Sprites=new(){
+    {"pgst_bar",new Sprite()},{"pgst_bar_card",new Sprite()},{"pgst_bar_femme",new Sprite()},
+    {"pgst_bar_focus",new Sprite()},{"pgst_bar_talk",new Sprite()},{"pgst_bar_pink",new Sprite()},
+    {"pgst_bar_ash",new Sprite()},{"pgst_bar_strip",new Sprite()},
+    {"pgst_duel_stage",new Sprite()},{"pgst_duel_ui",new Sprite()},
     {"pgst_demons_shot",new Sprite()},
     {"femme",new Sprite()},{"pgst_reactions",new Sprite()},
     {"pgst_perdition",new Sprite{name="pgst_perdition"}},
@@ -153,6 +173,8 @@ public class LoadedMod{public ModManifest Manifest=new ModManifest();
 public class SpriteDict{public static SpriteDict Instance=new SpriteDict();public Dictionary<string,Sprite> spriteDictionary=new();}
 public class CustomUIManager{
     public static CustomUIManager Instance;
+    public bool debug;
+    public bool IsOpen(string id)=>id=="debug_panel" && debug;
     public Dictionary<string,Sprite> art=new();
     public Sprite GetModSprite(string id,string s,bool x)=>id==ModEntry.Id?art.GetValueOrDefault(s):null;
 }
@@ -189,6 +211,7 @@ public class MapUIManager {
     public GameObject transitPrefab;
     public int returns;
     public void ReturnNow(){CheckCurrent();IsInTransit=true;returns++;}
+    public void Return()=>ReturnNow();
     void CheckCurrent(){if(!IsOutside || IsInTransit)throw new Exception("extra return");}
 }
 public static class TransitUI {public static bool IsOpen;public static int refresh;public static void Open(GameObject prefab){refresh++;}}

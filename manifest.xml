@@ -3,9 +3,9 @@
   <ID>PUKEY_GODDESS_SHOT_TRICK</ID>
   <Name>酒鬼女神的酒诡 · 周六来客</Name>
   <Author>ClockCycas</Author>
-  <ModVersion>1.10.0-fix</ModVersion>
+  <ModVersion>1.11.0</ModVersion>
   <Description>来自地狱酒吧的酒魔梵·醺儿会在周六来访，为灵魂下注吧！\n玩家经验按难度跨局保留。</Description>
-  <GameVersions><Version>1.0.1.5</Version></GameVersions>
+  <GameVersions><Version>1.0.1.5</Version><Version>1.0.1.6</Version></GameVersions>
   <Prerequisites />
   <Assemblies><Assembly>SaturdayTrick.dll</Assembly></Assemblies>
   <Capabilities />

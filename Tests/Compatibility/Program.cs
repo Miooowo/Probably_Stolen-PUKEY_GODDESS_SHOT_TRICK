@@ -1,0 +1,189 @@
+// One process per game DLL. No Unity startup, player data or Steam required.
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+
+if (args.Length != 3 || !(args[2] is "present" or "absent" or "repro"))
+    throw new ArgumentException("Compatibility <Managed folder> <mod folder> present|absent|repro");
+string managed = Path.GetFullPath(args[0]);
+string dir = Path.GetFullPath(args[1]);
+string modFile = Path.Combine(dir, "SaturdayTrick.dll");
+string gameFile = Path.Combine(managed, "Assembly-CSharp.dll");
+var context = AssemblyLoadContext.Default;
+context.Resolving += (_, name) => {
+    string file = Path.Combine(managed, name.Name + ".dll");
+    return File.Exists(file) ? context.LoadFromAssemblyPath(file) : null;
+};
+var game = context.LoadFromAssemblyPath(gameFile);
+var mod = context.LoadFromAssemblyPath(modFile);
+var hook = game.GetType("ModHook", true);
+var cassette = mod.GetType("SaturdayTrick.DemonsShot", true);
+const BindingFlags Fields = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+bool saving = hook.GetEvent("OnGameSaving") != null;
+Console.WriteLine("Game " + game.GetType("ModGameVersion")?.GetProperty("Current")?.GetValue(null));
+Console.WriteLine("Assembly-CSharp " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(gameFile))));
+Console.WriteLine("SaturdayTrick " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(modFile))));
+Console.WriteLine("OnGameSaving " + (saving ? "present" : "absent"));
+if (saving != (args[2] == "present")) throw new Exception("Unexpected game API");
+
+var names = new List<string> { "OnModItemDirectoryInit", "OnShutterOpenedLate",
+    "OnAfterhourArriveLate", "OnAfterhourLeaveEarly", "OnGameLoadedLate" };
+if (saving) names.Add("OnGameSaving");
+void AssertHandlers(int count)
+{
+    foreach (var name in names)
+    {
+        var field = hook.GetField(name, Fields) ?? throw new MissingFieldException("ModHook", name);
+        var chain = (Delegate)field.GetValue(null);
+        int actual = chain?.GetInvocationList().Count(d => d.Method.DeclaringType == cassette) ?? 0;
+        if (actual != count) throw new Exception($"{name}: found {actual}, expected {count}");
+    }
+}
+try
+{
+    for (int cycle = 1; cycle <= 2; ++cycle)
+    {
+        cassette.GetMethod("Enable", Fields).Invoke(null, null);
+        if (args[2] == "repro") throw new Exception("Expected missing accessor exception");
+        AssertHandlers(1);
+        if (saving) ((Action)hook.GetField("OnGameSaving", Fields).GetValue(null))();
+        cassette.GetMethod("Disable", Fields).Invoke(null, null);
+        AssertHandlers(0);
+        Console.WriteLine($"PASS cycle {cycle}, registered and removed {names.Count} handlers");
+    }
+
+    object[] parseArgs = {dir, null};
+    dynamic manifest = game.GetType("ModLoader", true).GetMethod("ParseManifestForTools")
+        .Invoke(null, parseArgs) ?? throw new Exception("Invalid manifest: " + parseArgs[1]);
+    var versions = (List<string>)manifest.GameVersions;
+    if ((bool)game.GetType("ModGameVersion", true).GetMethod("NeedsWarning").Invoke(null, new object[]{versions}))
+        throw new Exception("Manifest version mismatch: " + string.Join(", ", versions));
+    var assemblies = (List<string>)manifest.Assemblies;
+    if (assemblies.Count != 1 || assemblies[0] != Path.GetFileName(modFile))
+        throw new Exception("Unexpected mod assemblies");
+    Console.WriteLine("PASS manifest " + manifest.ID + " " + manifest.ModVersion);
+    var scan = game.GetType("ModScanner", true).GetMethod("Scan", Fields);
+    // Outside Unity, ModLoader.Awake hasn't populated the list of engine assemblies.
+    // Only allow shipped dependencies present in this build, plus the runtime facade.
+    var references = Directory.EnumerateFiles(managed, "*.dll").Select(Path.GetFileNameWithoutExtension)
+        .Where(n => n == "Assembly-CSharp" || n.StartsWith("Unity", StringComparison.Ordinal))
+        .Append(Assembly.Load("netstandard").GetName().Name).ToArray();
+    foreach (bool local in new[]{true, false})
+    {
+        dynamic result = scan.Invoke(null, new object[] {new[]{modFile}, references, dir, local});
+        Console.WriteLine($"Scan local={local} methods={result.MethodsScanned} refused={result.Refused} " +
+            $"capabilities={result.Capabilities.Count} pending={result.Pending.Count} findings={result.Findings.Count}");
+        if (result.Refused || result.Error != null || result.Pending.Count != 0 ||
+            result.Findings.Count != 0 || result.Capabilities.Count != 0)
+            throw new Exception("Scan failure " + result.Error + " " + result.FormatFindings());
+    }
+
+    var helper = game.GetType("ModHelper", true);
+    var get = helper.GetMethod("GetAfterhourLocation", new[]{typeof(string)});
+    foreach (var (type, key, field) in new[]{("NightRoom", "Room", "room"), ("HellBar", "Id", "location")})
+    {
+        var target = mod.GetType("SaturdayTrick." + type, true);
+        string id = (string)target.GetField(key, Fields).GetValue(null);
+        var register = target.GetMethod("Register", Fields);
+        register.Invoke(null, new object[register.GetParameters().Length]);
+        var registered = target.GetField(field, Fields).GetValue(null);
+        if (registered == null || get.Invoke(null, new object[]{id}) != registered)
+            throw new Exception("Location not registered: " + id);
+        Console.WriteLine("PASS registered " + id);
+    }
+    VerifyTextures();
+    ExerciseBar();
+    return 0;
+}
+catch (TargetInvocationException error) when (args[2] == "repro" &&
+    error.InnerException is MissingMethodException missing && missing.Message.Contains("add_OnGameSaving"))
+{
+    Console.WriteLine("REPRODUCED " + error.InnerException);
+    return 0;
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine(error);
+    return 1;
+}
+
+Type ModType(string name) => mod.GetType("SaturdayTrick." + name, true);
+
+void VerifyTextures()
+{
+    var decode = ModType("WebpLossless").GetMethod("Decode", Fields);
+    var keys = File.ReadAllLines(Path.Combine(dir, "WebpTextures.txt"));
+    var items = Path.Combine(dir, "Textures", "Items");
+    var required = new[]{"pgst_bar","pgst_bar_femme","pgst_bar_card","pgst_bar_focus","pgst_bar_talk",
+                         "pgst_bar_pink","pgst_bar_ash","pgst_bar_strip","pgst_duel_stage","pgst_duel_ui"};
+    if (required.Except(keys).Any() || keys.Distinct().Count() != keys.Length ||
+        Directory.GetFiles(items, "*.webp").Length != keys.Length) throw new Exception("Bad WebP index");
+    foreach (string key in keys)
+    {
+        var data = File.ReadAllBytes(Path.Combine(items, key + ".webp"));
+        object[] dimensions = {data, 0, 0};
+        byte[] rgba = (byte[])decode.Invoke(null, dimensions);
+        int width = (int)dimensions[1], height = (int)dimensions[2];
+        if (width <= 0 || height <= 0 || rgba.Length != checked(width * height * 4))
+            throw new Exception("Bad pixels for " + key);
+        if (required.Contains(key)) Console.WriteLine($"  {key} {width}x{height}");
+    }
+    Console.WriteLine($"PASS decoded {keys.Length} WebP textures with packaged decoder");
+}
+
+// Exercise the exact packaged DLL without Unity rendering, a save file or fake game types.
+void ExerciseBar()
+{
+    const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    var rules = Activator.CreateInstance(ModType("Progression"), "normal");
+    var xp = rules.GetType().GetMethod("Threshold", members).Invoke(rules, new object[]{12});
+    var powers = Activator.CreateInstance(ModType("Souls"));
+    var ranks = (int[])powers.GetType().GetField("Rank").GetValue(powers);
+    ranks[7] = ranks[8] = ranks[9] = 1;
+    ranks[15] = 3;
+    var duel = Activator.CreateInstance(ModType("Duel"), new RouteRandom(), 20, 120, rules, xp, 6, powers);
+    var visit = Activator.CreateInstance(ModType("BarVisit"), members, null, new[]{duel}, null);
+    object Read(string key) => duel.GetType().GetProperty(key, members).GetValue(duel);
+    int frame = 0, credits = 240;
+    bool Act(string action) => (bool)visit.GetType().GetMethod("Apply", members)
+        .Invoke(visit, new object[]{Enum.Parse(ModType("BarAction"), action), ++frame});
+    if (!Act("Talk") || !Act("Arrive") || !Act("Sip") || !Act("Continue") || !Act("Talk") ||
+        Act("Sip") || !Act("Challenge") || (int)Read("Guest") != 1 || (int)Read("Player") != 1)
+        throw new Exception("Opening drink did not carry over once");
+    var table = visit.GetType().GetProperty("Table", members).GetValue(visit);
+    void Move(string move, int slot = -1)
+    {
+        object[] parameters = {Enum.Parse(ModType("BarMove"), move), slot, credits, 0};
+        if (!(bool)table.GetType().GetMethod("Choose", members).Invoke(table, parameters))
+            throw new Exception("Move rejected: " + move);
+        credits += (int)parameters[3];
+    }
+    for (int round = 1; round <= 18; round++)
+    {
+        Move("Pour");
+        Move("Pick", 1);
+        if (Read("Phase").ToString() != "Reveal") break;
+        if ((int)Read("Excess")>0)
+        {
+            Move("Hand");
+            while ((int)Read("Excess")>0)
+            {
+                int before=credits;
+                Move("Discard",0);
+                if (credits!=before+20) throw new Exception("Discard not paid exactly once");
+            }
+        }
+        Move("Next");
+        if (Read("Phase").ToString() == "Rule") Move("Agree");
+    }
+    if (!(bool)Read("BackRoom") || (int)Read("Guest") != 76 || (int)Read("Player") != 16 ||
+        (int)Read("GuestLimit") != 66 || (int)Read("Round") != 7 || credits != 844+2*20 ||
+        (int)Read("LastXP") != 15) throw new Exception("Unexpected fixed route settlement");
+    Console.WriteLine("PASS packaged DLL: one sip, 7 rounds, Overkill 76/66, player 16, 240 -> 884, XP +15");
+}
+
+// Same deterministic inputs as FullBarRun in Tests/Counter/BarStoryTests.cs.
+sealed class RouteRandom : Random
+{
+    public override int Next(int limit) => limit==100 ? 45 : limit==3 || limit==2 ? 1 : 0;
+}

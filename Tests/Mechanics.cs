@@ -12,15 +12,33 @@ partial class Program
     static Duel Prepared(Trick kind, int mix=99, int step=6, int guest=10, Card card=Card.Inspect)
     {
         var d=Make(new Fixed(mix),"normal",0,step);
-        HandOf(d)[0]=card;
+        HandOf(d).Add(card);
         Set(d,"Guest",guest);
         Set(d,"Phase",Stage.Rule);
         Set(d,"Pending",Proposal.List.Single(p=>p.Kind==kind));
         Check(d.Guest==guest && d.Active==null && d.Accept() && d.Current==kind,"accept "+kind);
         return d;
     }
+    static int TrimHand(Duel d)
+    {
+        int credits=0;
+        while(d.Excess>0){
+            Check(!d.Next() && d.Discard(d.Hand.Count-1,out int paid) && paid==20,"mandatory discard pays once");
+            credits+=20;
+        }
+        return credits;
+    }
     static void CheckMechanics()
     {
+        var levels=new Progression("normal");
+        for(int level=1;level<=20;level++){
+            var model=new Duel(new Random(level),20,120,levels,levels.Threshold(level),0);
+            Check(model.Level==level && model.Hand.Count==(level<6?0:level<15?1:2),"opening hand "+level);
+            int cap=new[]{2,3,3,3,3,4,4,4,4,4,5,5,5,5,5,6,6,6,6,7}[level-1];
+            Check(model.HandLimit==cap,"capacity "+level);
+            model.Powers.Rank[Souls.Silver]=model.Powers.Rank[Souls.Gold]=1;
+            Check(model.HandLimit==cap+2,"keys "+level);
+        }
         foreach (float width in new[]{1440f,1728f,1920f,2560f})
         foreach (float height in new[]{720f,1080f,1440f})
         foreach (float factor in new[]{.75f,1f,1.25f,1.5f}){
@@ -50,9 +68,9 @@ partial class Program
             Check(d.Change(0,out int v)&&v==0&&d.ChangePrice==20*f,"multiplied price");
             Check(d.Reward==6*f&&d.Bonus==120*f && d.Lock() && d.Drink(0,out v) &&
                 v==6*f && d.Progress==f && d.Player==f && d.Guest==10+f,"multiplier once");
-            d.Next();
-            if(f==2){d.Lock();d.Drink(1,out _);d.Next();}
-            Check(d.Phase==Stage.Rule&&d.RulePrice==d.Pending.Price*f,"multiplied change");
+            TrimHand(d);d.Next();
+            if(f==2){d.Lock();d.Drink(1,out _);TrimHand(d);d.Next();}
+            Check(d.Phase==Stage.Rule&&d.RulePrice==d.Pending.Price && d.Current==Trick.None,"expired multiplier");
         }
         var spirit=Prepared(Trick.Spirit);
         Check(spirit.At(1).Id==40 && spirit.Points==27,"Spirit");
@@ -76,6 +94,44 @@ partial class Program
         Check(bless.PlayerLimit==5&&bless.Phase==Stage.Perdition,"cap penalty");
         var chaos=Prepared(Trick.Chaos,99,6,1,Card.Clock);
         Check(chaos.Hand[0]==Card.Inspect,"chaos");
+        var expired=Prepared(Trick.Fog);
+        Check(expired.Lock() && expired.Drink(1,out _) && expired.Next() &&
+              expired.Current==Trick.None && expired.Minimum==0,"fog expires after one round");
+        var sudden=Prepared(Trick.Sudden,91);
+        Check(sudden.Lock() && sudden.Drink(1,out _) && sudden.Next() &&
+              sudden.Current==Trick.None && sudden.StrongCount==0,"mild bottles return");
+        var discard=Prepared(Trick.Hangover);
+        Check(!discard.Discard(0,out int reward) && reward==0 && discard.Hand.Count==1 &&
+            discard.Lock() && !discard.Discard(0,out reward) && reward==0 && discard.Net==0,
+            "no voluntary discard before or after pouring");
+        var pair=Prepared(Trick.Sudden,99,6,0,Card.Pair);
+        Set(pair,"Player",2);
+        HandOf(pair).Add(Card.Inspect);
+        Check(pair.Lock() && pair.Use(0,0,0,out _),"double special setup");
+        var cups=(Bottle[])typeof(Duel).GetField("cups",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(pair);
+        cups[2]=Bottle.Get(50); cups[0]=Bottle.Get(60);
+        Check(pair.Drink(2,out _) && pair.Draws.Count==0 && pair.Drink(0,out _) &&
+            pair.Draws.SequenceEqual(new[]{Card.Cool,Card.Heaven,Card.Cool,Card.Clock}) &&
+            pair.Hand.Count==5 && pair.Excess==3,"both basic and special, in cup order");
+        int net=pair.Net;
+        Check(pair.Discard(3,out int paid) && paid==20 && pair.Discard(1,out paid) && paid==20 &&
+            !pair.Next() && pair.Discard(0,out paid) && paid==20 && pair.Net==net+60 &&
+            pair.Hand.SequenceEqual(new[]{Card.Heaven,Card.Clock}) && pair.Next() && pair.Draws.Count==0,
+            "choose old or new, keep both specials");
+        Console.WriteLine("PASS levels 1-20, both keys, two special cups, 4 draws, 3 chosen discards +60.");
+        var full=Prepared(Trick.Sudden);
+        HandOf(full).Add(Card.Cool);
+        Check(full.Powers.HandSize==2,"two initial hand slots");
+        Check(full.Lock() && full.Drink(0,out _) && full.Hand[0]==Card.Inspect &&
+              full.Excess==1 && !full.Next() && full.Hand.Count==3 && full.Draws.Count==1,"full hand never evicts");
+        Check(full.Discard(1,out int payout) && payout==20 && !full.Discard(1,out payout) && payout==0 && full.Hand[0]==Card.Inspect && full.Hand.Count==2 &&
+              full.Hand[1]==full.Draws[0] && full.Excess==0,"replace chosen card");
+        Check(!full.VisitMirror(true),"cannot enter mirror during reveal");
+        full.Powers.Rank[0]=1;
+        Check(!full.VisitMirror(true),"soul alone cannot unlock a mirror");
+        var rolls=Enumerable.Range(0,100).Select(Duel.BasicReward).ToArray();
+        Check(rolls.Count(c=>c==Card.Inspect)==70 && rolls.Count(c=>c==Card.Cool)==10 &&
+              rolls.Count(c=>c==Card.Pair)==20,"basic reward distribution");
         var fog=Prepared(Trick.Fog);
         fog.Lock();Check(!fog.Usable(0,100),"fog");
         Set(fog,"Player",20);Check(!fog.Usable(0,100),"fog plus base");
@@ -94,15 +150,24 @@ partial class Program
             int before=d.Need(c);
             Set(d,"Player",before);
             d.Lock();Check(d.Use(0,0,0,out _),"use "+c);
-            if(c==Card.Heaven)Check(!d.Drink(0,out _)&&d.StopCoin()&&!d.StopCoin(),"stop coin");
+            if(c==Card.Heaven)
+            {
+                bool start=d.Heads;
+                for(int tick=0;tick<3;tick++)d.AdvanceCoin(.1f);
+                Check(d.Heads==start,"first face still readable at 300ms");
+                d.AdvanceCoin(.03f);
+                Check(d.Heads!=start,"first flip after 320ms");
+                d.Heads=start;
+                Check(!d.Drink(0,out _)&&d.StopCoin()&&!d.StopCoin(),"stop coin");
+            }
             if(c==Card.Clock || c==Card.Bless)Set(d,"PlayerLimit",25);
             if(c==Card.Clock)typeof(Duel).GetField("twice",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(d,true);
             Check(d.Drink(0,out _),"play "+c);
             if(c==Card.Pair)Check(d.Phase==Stage.Cups && !d.Drink(0,out _) && d.Drink(1,out _) &&
-                d.Player==12 && d.HerCup==2 && d.Guest==5,"two distinct glasses");
+                d.Draws.Count==2 && d.Player==12 && d.HerCup==2 && d.Guest==5,"two distinct glasses");
             if(c==Card.Cool)Check(d.Player==5 && d.PlayerLimit==12,"cool");
             if(c==Card.Heaven)Check(d.StrengthAt(0)==-3&&d.Player==0,"heaven");
-            if(c==Card.Smash)Check(d.Player==before&&d.Guest==5&&d.PendingXP==0,"smash");
+            if(c==Card.Smash)Check(d.Draws.Count==0&&d.Player==before&&d.Guest==5&&d.PendingXP==0,"smash");
             if(c==Card.Kiss)Check(d.Player==before&&d.Guest==10&&d.Hand.Count==0,"kiss");
             if(c==Card.Clock)Check(d.ExtraCup==2&&d.Progress==2&&d.Guest==10,"clock");
             if(c==Card.Bless)Check(d.Player==before+10,"double");
@@ -120,10 +185,11 @@ partial class Program
                 for(int s=0;s<3;s++)art.Add(d.At(s).Id);
                 d.Lock();d.Drink(0,out _);
                 if(d.VisibleBottle(0).Gift!=Card.None){
-                    Check(d.Hand.Last()==d.VisibleBottle(0).Gift,"special grants matching card");
-                    gifts.Add(d.Hand.Last());
+                    Check(d.Draws.Count==2 && d.Draws.Last()==d.VisibleBottle(0).Gift &&
+                          d.Hand.Contains(d.Draws.Last()),"special grants matching card");
+                    gifts.Add(d.Draws.Last());
                 }
-                d.Next();
+                TrimHand(d);d.Next();
             }
             Check(d.Phase==Stage.Rule && d.Progress==0,"three guest glasses in a visit");
             seen.Add(d.Pending.Kind);d.Accept();

@@ -19,7 +19,7 @@ namespace SaturdayTrick
 
         public bool IsRaycastLocationValid(Vector2 point, Camera eventCamera)
         {
-            if(shopOnly && SoulInput.YieldToMenu())return true;
+            if(shopOnly && (HellBar.DebugOpen || SoulInput.YieldToMenu()))return true;
             if(Time.frameCount<=suppressUntil)return false;
             if (modal != null && modal.gameObject.activeInHierarchy) return false;
             if (surface == null) return true;
@@ -205,7 +205,7 @@ namespace SaturdayTrick
             }
             else if (hand)
             {
-                title.text = Loc.T("酒诡   手牌") + (d.Minimum>0 ? Loc.T("   醉酒度 ≥ ")+d.Minimum :
+                title.text = Loc.T("酒诡   手牌") + $"  {d.Hand.Count}/{d.HandLimit}" + (d.Minimum>0 ? Loc.T("   醉酒度 ≥ ")+d.Minimum :
                     d.Tax>0 ? Loc.F("   每张 {0} 点", d.Tax) : d.Allowed!=Card.None ? Loc.T("   限 ")+Tricks.Name(d.Allowed) : "");
                 body.rectTransform.anchoredPosition = new Vector2(0,-18);
                 body.rectTransform.sizeDelta = new Vector2(548,88);
@@ -284,8 +284,7 @@ namespace SaturdayTrick
             if (!active) { Shift(0); return; }
             if(coin!=null && coin.CoinPending)
             {
-                float rate=coin.CoinLevel==4?1f:10f/(1<<(coin.CoinLevel-1));
-                coin.Heads=(Mathf.FloorToInt(Time.unscaledTime*rate)&1)==0;
+                coin.AdvanceCoin(Time.unscaledDeltaTime);
                 title.text=coin.Heads?Loc.T("天堂   水   −3"):Loc.T("地狱   生命之水   +9");
             }
             BindInventory();

@@ -148,6 +148,8 @@ namespace SaturdayTrick
                 return Bottles(voice.Swap(duel, previous));
             }, () => fee == 0 || Cash >= fee);
             if (duel.Round == 1) Choice(ask, Loc.T("今天不喝。"), Leave);
+            if (duel.Hand.Count != 0)
+                Choice(ask, Loc.F("查看手牌（{0}）",duel.Hand.Count), () => {duel.HandPage=0;return Hand();});
             return ask;
         }
 
@@ -171,13 +173,16 @@ namespace SaturdayTrick
         private Dialogue Hand()
         {
             var cards = handPage = Line(Client.displayName, Loc.T("藏了什么好东西呀？\n给我也看一眼嘛～"));
-            duel.PageSize=DialogUIManager.Instance.dialogChoiceBubbles.Count>=5 || duel.Hand.Count<=3 ? 3 : 2;
+            bool bottles = duel.Phase==Stage.Bottles;
+            int buttons = DialogUIManager.Instance.dialogChoiceBubbles.Count - 1;
+            duel.PageSize = Math.Min(3, buttons - (duel.Hand.Count>buttons ? 1 : 0));
             if (duel.HandPage>=duel.Hand.Count) duel.HandPage=0;
             for (int i=duel.HandPage; i<Math.Min(duel.Hand.Count,duel.HandPage+duel.PageSize); i++)
             {
                 int slot = i;
                 Card card = duel.Hand[i];
-                Choice(cards, duel.CardLabel(card), () => Tricks.Target(card)
+                if (bottles) Choice(cards,duel.CardLabel(card),Hand,()=>false);
+                else Choice(cards, duel.CardLabel(card), () => Tricks.Target(card)
                     ? Cups(Loc.T("嗯？你指的是哪杯？"), slot) : Play(slot,-1), () => duel.Usable(slot,Cash));
             }
             if(duel.Hand.Count>duel.PageSize)
@@ -185,8 +190,31 @@ namespace SaturdayTrick
                     duel.HandPage+=duel.PageSize;
                     return Hand();
                 });
-            Choice(cards, Loc.T("先选杯吧。"), () => Cups(Loc.T("选好了？")));
+            if (bottles) Choice(cards,Duel.Back,()=>Bottles(Loc.T("选好了？")));
+            else Choice(cards, Loc.T("先选杯吧。"), () => Cups(Loc.T("选好了？")));
             return cards;
+        }
+
+        private Dialogue DropCard(int slot)
+        {
+            if (!duel.Discard(slot,out int credit)) throw new InvalidOperationException("Invalid discard");
+            Apply(credit);
+            return Reveal(Loc.T("选好了？"));
+        }
+
+        private Dialogue Discards(int start)
+        {
+            var list=handPage=Line(Client.displayName,duel.Offer);
+            duel.HandPage=start;
+            duel.PageSize=2;
+            for(int i=start;i<Math.Min(start+2,duel.Hand.Count);i++)
+            {
+                int slot=i;
+                Choice(list,duel.DropLabel+" · "+Tricks.Name(duel.Hand[i]),()=>DropCard(slot));
+            }
+            if (duel.Hand.Count>2) Choice(list,Loc.T("再翻一页。"),()=>Discards(start+2>=duel.Hand.Count?0:start+2));
+            Choice(list,Duel.Back,()=>Reveal(Loc.T("选好了？")));
+            return list;
         }
 
         private Dialogue Play(int card, int target)
@@ -219,21 +247,20 @@ namespace SaturdayTrick
             string spoken = voice.React(duel,practice);
             if (duel.Phase == Stage.Perdition) return Loss(spoken);
             if (duel.Phase == Stage.Win) return Farewell(spoken);
+            return Reveal(spoken);
+        }
+
+        private Dialogue Reveal(string spoken)
+        {
             var reveal = Line(Client.displayName, spoken);
+            if (duel.Excess>0)
+            {
+                Choice(reveal,duel.Offer,()=>Discards(0));
+                return reveal;
+            }
             Choice(reveal, duel.Progress >= 3 ? Loc.T("说吧，这回玩什么？") : Loc.T("再来一杯。"), Next);
             return reveal;
         }
-
-        internal static readonly string[] FirstLoss={
-            "……呃……不行……撑不住了……\n我…………",
-            "……呕……",
-            "呕、呕……呃……呕呕呕！",
-            "……身为恶魔的我居然输掉了。\n不愧是亲爱的。好厉害……呕。",
-            "……不过，你该不会以为\n这就结束了吧……？",
-            "……早着呢……好戏可还在后头呢……\n直到亲爱的彻底死掉为止，永远这样下去……",
-            "——所以下次，要玩得刺激一点哦。",
-            "要是——还想继续的话，记得叫我哦。"
-        };
 
         private Dialogue Farewell(string spoken)
         {
@@ -251,7 +278,7 @@ namespace SaturdayTrick
                 else tail.SetNextDialogue(node);
                 tail=node;
             }
-            if(duel.NextStep==1)foreach(string words in FirstLoss)Append(Loc.T(words));
+            if(duel.NextStep==1)foreach(string words in FemmeStory.FirstLoss)Append(Loc.T(words));
             else Append(spoken);
             bool room=duel.BackRoom && !practice;
             if(room)Append(Loc.T("……腿使不上劲了。借你的后屋躺一会儿哦。\n打烊了……记得来敲门呀。"));
@@ -265,20 +292,37 @@ namespace SaturdayTrick
         private Dialogue Loss(string spoken)
         {
             if(practice)return Last(spoken);
-            bool ice=duel.Powers.Rank[Souls.Curse]==3;
-            if(!ice && Cash<10)return Last(spoken);
-            var mirror=Line(Client.displayName,spoken);
-            Choice(mirror,Loc.T("留下来（永劫沉沦，结束本局）"),()=>Last(ModEntry.Line));
-            if(ice)Choice(mirror,Loc.T("推门离开（极寒冰狱，结束本局）"),()=>{
+            if(duel.CanExitRestroom) return Restroom();
+            if(duel.Loss!=LossState.Frozen) return Last(spoken+"\n"+duel.LossReason);
+            var end=Line(Client.displayName,spoken+"\n"+duel.LossReason);
+            Choice(end,Loc.T("留下来（永劫沉沦，结束本局）"),()=>Last(ModEntry.Line));
+            Choice(end,Loc.T("推门离开（极寒冰狱，结束本局）"),()=>{
                 frozen=true;
                 return Last(Loc.T("外面很冷哦……亲爱的。"));
             });
-            else Choice(mirror,Loc.F("向镜中买{0}（10 点脱身）", duel.Powers.Name(Souls.Curse)),()=>{
-                if(!SoulStore.Bargain())return Loss(spoken);
+            return end;
+        }
+
+        private Dialogue Restroom()
+        {
+            var room=Line(Client.displayName,duel.Loss==LossState.Tainted ? Duel.Tainted :
+                duel.Rescue+"\n"+Loc.T("你在洗手间醒来。门没锁，镜子里有个影子。"));
+            Choice(room,Loc.T("推门返回当铺"),()=>{
                 escaped=true;
-                return Last(Loc.T("咦？镜子里那个……\n算啦。这次就先放过你。"));
-            },()=>Cash>=10);
-            return mirror;
+                return Last(Loc.T("你推开门，身后的水声渐渐远了。"));
+            });
+            if (duel.Loss==LossState.Restroom)
+                Choice(room,Loc.T("查看镜子"),()=>duel.VisitMirror(true)?Mirror():Restroom());
+            return room;
+        }
+
+        private Dialogue Mirror()
+        {
+            var offer=Line(Client.displayName,Duel.Mirror);
+            Choice(offer,Loc.T("离开镜子"),()=>{duel.VisitMirror(false);return Restroom();});
+            Choice(offer,duel.MirrorPrice,()=>SoulStore.Bargain(duel)?Restroom():Mirror(),
+                ()=>Cash>=Souls.Price(Souls.Curse));
+            return offer;
         }
 
         private Dialogue Next()

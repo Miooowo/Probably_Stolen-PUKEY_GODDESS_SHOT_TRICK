@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Loc.cs;..\Translations.cs" />
-    <Compile Remove="Counter\**\*.cs" />
+    <Compile Remove="Counter\**\*.cs;Compatibility\**\*.cs" />
     <Compile Include="..\Duel.cs" Link="Duel.cs" />
     <Compile Include="..\Cellar.cs;..\FemmeRules.cs;..\Souls.cs" />
     <Compile Include="..\Progression.cs;..\FemmeVoice.cs;..\FemmeLines.cs;..\CounterNotes.cs" />

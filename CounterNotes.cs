@@ -30,7 +30,7 @@ namespace SaturdayTrick
             if (d.Phase == Stage.Rule) notes = Loc.F("梵诡   更改 {0}   余 {1}", d.RulePrice, balance);
             if (payment > 0) notes += Loc.F("\n已付 {0} {1}", payment, units);
             if (d.Phase == Stage.Bottles && d.Round == 1 && d.Changes == 0 && !demo)
-                notes += Loc.T("\n你先醉或同醉将结束本局");
+                notes += "\n"+d.Stakes;
             if (d.Phase == Stage.Cups && d.Notice.Length > 0) notes += "\n" + d.Notice;
             if (d.Liver > 0) notes += Loc.F("\n恶魔之肝   −{0}", d.Liver);
             if (d.Phase == Stage.Win || d.Phase == Stage.Perdition || d.Phase == Stage.Reveal)
@@ -41,9 +41,11 @@ namespace SaturdayTrick
                 {
                     notes += d.XP == d.Rules.MaxXP && d.LastXP == 0 ? Loc.T("\n已满级") : Loc.F("\n经验 +{0}", d.LastXP);
                     if (d.LevelUp) notes += Loc.F("   Lv.{0}   酒量 {1}", d.Level, d.PlayerLimit);
+                    if (!demo && d.Phase==Stage.Win) notes += Loc.F("   蜡烛 {0}",d.Candles);
                     if (!saved) notes += Loc.T("\n经验仅保存在本局");
                 }
             }
+            if (d.Loss==LossState.Mirror) notes+="\n"+d.Powers.Effect(Souls.Curse);
             if (demo) notes += Loc.F("\n预演 · 余 {0} · 不存进度", balance);
             return notes;
         }

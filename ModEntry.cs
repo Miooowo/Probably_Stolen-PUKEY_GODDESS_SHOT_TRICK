@@ -54,14 +54,16 @@ namespace SaturdayTrick
             return xp;
         }
 
-        internal static bool Settle(Duel duel)
+        internal static bool Settle(Duel duel, bool bar = false)
         {
+            if (duel.Practice || (duel.Phase != Stage.Win && duel.Phase != Stage.Perdition)) return false;
             if (duel.Phase == Stage.Win)
             {
-                SoulStore.Award(duel,new System.Random(),StoreStation.GetDayCounter());
+                if (!SoulStore.Award(duel,new System.Random(),StoreStation.GetDayCounter(),bar)) return false;
                 ModHelper.SetModDataInt(Id, GuestStep, duel.NextStep);
                 DemonsShot.OnVictory();
             }
+            else SoulStore.ResolveLoss(duel);
             ModHelper.SetModDataInt(Id, XPKey(duel.Rules), duel.XP);
             try
             {
@@ -116,6 +118,7 @@ namespace SaturdayTrick
             language.OnChanged += OnPreferenceChanged;
             LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
             NightRoom.Register();
+            HellBar.Register(CreateDuel, RefreshDebugActions);
             DemonsShot.Enable();
             ModHelper.AddEnding(Id, Ice, () => Loc.T("极寒冰狱  ·  BAD END"), () => Loc.T("门把手冻在了掌心。门外，连星光都凝住了。"));
             ModHelper.AddEnding(Id, Ending, () => Loc.T("永劫沉沦  ·  BAD END"), () => Line);
@@ -125,6 +128,8 @@ namespace SaturdayTrick
             ModHook.OnGameOver += CleanupEnding;
             ModHook.OnGameLoadedInit += ResetScene;
             ModHook.OnGameLoadedLate += Afterglow.Ensure;
+            ModHook.OnGameLoadedLate += ReportText.AfterLoad;
+            ModHook.OnWakingUpLate += ReportText.Refresh;
             ModHook.OnShutterOpenedLate += Afterglow.Ensure;
             ModHook.OnShutterClosedEarly += Cleanup;
             Afterglow.Ensure();
@@ -175,6 +180,14 @@ namespace SaturdayTrick
             if (open != null && open.Client != null)
                 open.Client.displayName = Loc.JapaneseName ? Japanese : Name;
             // F9 stores the label itself, unlike the deferred ending and location captions.
+            RefreshDebugActions();
+            DemonsShot.RefreshLabels();
+            ReportText.Refresh();
+        }
+
+        private void RefreshDebugActions()
+        {
+            if (!enabled) return;
             ModHelper.RemoveDebugFunctions(Id);
             RegisterDebugActions();
         }
@@ -182,6 +195,7 @@ namespace SaturdayTrick
         private void RegisterDebugActions()
         {
             DemonsShot.RegisterDebug();
+            HellBar.RegisterDebugCards();
             ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPAWN, Loc.T("梵·醺儿  /  柜台预演（无收支、无结局）"), Rehearse);
             ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPAWN, Loc.T("梵·醺儿  /  Overkill（今夜去后屋）"), NightRoom.Preview);
             ModHelper.AddDebugFunction(Id, ModHelper.DEBUG_CATEGORY_SPECIAL, Loc.T("为你沉醉预览（立即结束本局）"), PreviewIntoxicated);
@@ -206,7 +220,11 @@ namespace SaturdayTrick
             ModHook.OnGameOver -= CleanupEnding;
             ModHook.OnGameLoadedInit -= ResetScene;
             ModHook.OnGameLoadedLate -= Afterglow.Ensure;
+            ModHook.OnGameLoadedLate -= ReportText.AfterLoad;
+            ModHook.OnWakingUpLate -= ReportText.Refresh;
+            ReportText.Cancel();
             ModHook.OnShutterOpenedLate -= Afterglow.Ensure;
+            HellBar.Remove();
             NightRoom.Remove();
             DemonsShot.Disable();
             ModHook.OnShutterClosedEarly -= Cleanup;
@@ -237,6 +255,7 @@ namespace SaturdayTrick
         {
             if (mod?.Manifest?.ID != Id) return;
             webpTextures.Load(mod, log);
+            HellBar.Load(mod);
             DemonsShot.Assets(mod);
             mod.Sprites.TryGetValue("femme", out portrait);
             mod.Sprites.TryGetValue("pgst_reactions", out reactions);
@@ -301,6 +320,15 @@ namespace SaturdayTrick
             store.TryCallNextClient();
         }
 
+        private Duel CreateDuel()
+        {
+            var rules = new Progression(Difficulty.Current?.id);
+            var duel = new Duel(random, Math.Max(1, fee.Value), Math.Max(1, bonus.Value),
+                rules, ReadXP(rules), SoulStore.Wins, SoulStore.Load());
+            SoulStore.RestoreCandles(duel);
+            return duel;
+        }
+
         private StoreClient CreateCustomer(int day, bool rehearsal)
         {
             ApplyLanguage(gameLocaleCode);
@@ -320,10 +348,7 @@ namespace SaturdayTrick
                 if (!rehearsal) ModHelper.SetModDataInt(Id, LastVisit, day);
                 try
                 {
-                    var rules = new Progression(Difficulty.Current?.id);
-                    var duel = new Duel(random, Math.Max(1, fee.Value), Math.Max(1, bonus.Value),
-                        rules, ReadXP(rules),
-                        SoulStore.Wins, SoulStore.Load());
+                    var duel = CreateDuel();
                     Afterglow.Stop();
                     open = new GameObject("PGST.Saturday").AddComponent<TableController>();
                     open.Begin(store, client, duel, reactions, rehearsal, rehearsal ? demoVoice : voice, returning);
@@ -346,6 +371,7 @@ namespace SaturdayTrick
         {
             DemonsShot.EndVisit();
             NightRoom.Reset();
+            HellBar.Leave();
             Cleanup();
             if (endingPicture != null)
             {

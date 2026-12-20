@@ -34,7 +34,7 @@ namespace SaturdayTrick
         Texture2D flame,paper,brush;
         static readonly Color Ink=new Color32(35,12,34,255), Rose=new Color32(255,109,175,255);
         int selected=-1,rx,ry;
-        bool bunny,ready;
+        bool bunny,ready,refreshOffers;
         float refresh,remain;
         static Camera Lens(Canvas c)=>c.renderMode==RenderMode.ScreenSpaceOverlay?null:c.worldCamera;
 
@@ -151,7 +151,7 @@ namespace SaturdayTrick
             art.sprite=CustomUIManager.Instance.GetModSprite(ModEntry.Id,"pgst_rabbit",true);
             art.preserveAspect=true;
             plush.gameObject.AddComponent<PlushTouch>().take=Take;
-            bunny=SoulStore.Read("bunny")==1 && art.sprite!=null;
+            bunny=SoulStore.Read("bunny")>0 && art.sprite!=null;
             plush.gameObject.SetActive(bunny);
             toast=Label(root,"Found",0,0,190,52,27,new Color32(255,226,124,255));
             toast.fontStyle=FontStyles.Bold;
@@ -190,6 +190,7 @@ namespace SaturdayTrick
             if(!bunny || selected>=0 || !CanAct() || !SoulStore.Collect())return;
             if(filter!=null)filter.suppressUntil=Time.frameCount+1;
             bunny=false; targets[3].gameObject.SetActive(false);
+            refreshOffers |= SoulStore.Read("bunny")>0;
             Feedback(Loc.T("＋50 信用点"));
         }
         void Feedback(string text)
@@ -242,6 +243,7 @@ namespace SaturdayTrick
         {
             ids[slot]=-1;host[slot]=null;
             targets[slot].gameObject.SetActive(false);
+            refreshOffers |= ids[0]<0 && ids[1]<0 && ids[2]<0 && SoulStore.Waiting;
             CloseOffer();Feedback(message);
         }
         Vector2 Local(Vector2 point)
@@ -387,6 +389,7 @@ namespace SaturdayTrick
                 toast.rectTransform.localScale=Vector3.one*scale;
                 if(remain<=0)toast.gameObject.SetActive(false);
             }
+            if(remain<=0 && selected<0 && refreshOffers){Stop();Ensure();return;}
             if(remain<=0 && !bunny && ids[0]<0 && ids[1]<0 && ids[2]<0)Stop();
         }
     }

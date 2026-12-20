@@ -112,7 +112,7 @@ partial class Program
             repeatSlot.Lock(); repeatSlot.Drink(1,out _);
             var line=chatter.React(repeatSlot,false);
             if(i==3)Check(line.Contains("中间"),"third consecutive pick of middle cup");
-            repeatSlot.Next();
+            TrimHand(repeatSlot);repeatSlot.Next();
         }
         var firstDefeat = Make(new Fixed(99),"cozy");
         chatter.Arrive(firstDefeat,false,false);firstDefeat.Lock();firstDefeat.Drink(1,out _);
@@ -125,18 +125,18 @@ partial class Program
         for(int i=1;i<=3;i++){
             Check(mild.Lock()&&mild.Drink(1,out value),"mild");
             Check(mild.Player==i && mild.Guest==i && mild.Progress==i && value==6,"mild score");
-            Check(mild.Next(),"advance to proposal");
+            TrimHand(mild);Check(mild.Next(),"advance to proposal");
         }
         Check(mild.Phase==Stage.Rule && mild.Pending.Kind==Trick.Double && mild.Progress==0,"third cup");
         Check(!mild.Lock()&&!mild.Drink(1,out value)&&!mild.Next()&&!mild.Change(500,out value),"no jumping the queue");
-        Check(!mild.Reroll(99,out value) && value==0 && mild.Net==18,"insufficient");
+        Check(!mild.Reroll(99,out value) && value==0 && mild.Net==18+20,"insufficient");
         Check(mild.Reroll(100,out value)&&value==-100&&mild.Pending.Kind==Trick.Water,"fee");
         Check(mild.Accept()&&!mild.Accept()&&!mild.Reroll(1000,out value)&&mild.Reward==0,"water preview");
         Check(mild.Lock()&&mild.Drink(1,out value)&&value==0&&mild.Guest==0&&mild.Player==0&&mild.PendingXP==3,"water");
         var tie=Make(new Fixed(99),"challenge",30);
         for(int i=1;i<=3;i++){
             Check(tie.Lock()&&tie.Drink(2,out value)&&value==(i==3?150:30),"all strong");
-            if(i<3)tie.Next();
+            if(i<3){TrimHand(tie);tie.Next();}
         }
         Check(tie.Phase==Stage.Perdition&&tie.Wins==1&&tie.Net==210&&tie.PlayerLimit==15&&tie.LevelUp,"simultaneous");
         Check(!tie.Next()&&!tie.Leave()&&tie.XP==45,"terminal");
@@ -196,7 +196,7 @@ partial class Program
                     spoken.Add(chatter.Leave(d,false));break;
                 }
                 int previousDrink=d.Player;
-                Check(d.Next(),"next round");
+                balance+=TrimHand(d);Check(d.Next(),"next round");
                 Check(d.Player==previousDrink,"keep current intoxication");
                 spoken.Add(chatter.Continue(d));
             }

@@ -16,7 +16,7 @@ namespace SaturdayTrick
         static readonly int[] Required={1,2,3,4,4,5,5};
         public readonly int[] Rank=new int[Names.Length];
         public int Night;
-        public int HandSize => 3+Rank[Silver]+Rank[Gold];
+        public int HandSize => 2+Rank[Silver]+Rank[Gold];
         public int Income => 1+Rank[Miser];
         public int Free => Rank[Reject]+Rank[Curse];
         public int Capacity
@@ -68,10 +68,11 @@ namespace SaturdayTrick
             if(i==Gold)return step>=6 && Rank[Silver]>0;
             return i!=Curse;
         }
-        public int[] Draw(Random random,int step,int day)
+        public int[] Draw(Random random,int step,int day,int[] held=null)
         {
             var pool=new List<int>();
-            for(int i=0;i<Rank.Length;i++) if(Available(i,step,day))pool.Add(i);
+            for(int i=0;i<Rank.Length;i++)
+                if(Available(i,step,day) && (held==null || Rank[i]+held[i]<Max(i)))pool.Add(i);
             var slots=new int[3];
             for(int n=0;n<3;n++)
             {

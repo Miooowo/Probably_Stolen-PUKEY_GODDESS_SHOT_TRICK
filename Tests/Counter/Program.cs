@@ -23,10 +23,18 @@ static partial class Program
         ModHook.OnGenerateCustomerEarly(Store.storeClientManager);
     }
     static void Arrive(){ Store.TryCallNextClient();Tick();Check(UI.currentDialog==Store.currentClientInstance.mainDialogue,"first line"); }
+    static void AdvanceReveal(){
+        while(DuelNow.Excess>0){
+            int before=DuelNow.Excess, net=DuelNow.Net;
+            Choose(0);Choose(0);
+            Check(DuelNow.Excess==before-1 && DuelNow.Net==net+20,"counter discard once");
+        }
+        Choose(0);
+    }
     static void ReadHelp(){
         Check(CounterView.intro&&UI.currentDialog.choices.Count==1,"first visit veil");
         CounterView.ok();CounterView.ok();Tick(.5f);UI.ContinueConversation();Tick();
-        Check(!CounterView.intro&&UI.currentDialog.choices.Count==3,"OK should open the counter once");
+        Check(!CounterView.intro&&UI.currentDialog.choices.Count==3+(DuelNow.Hand.Count>0?1:0),"OK should open the counter once");
     }
     static void Propose(bool reroll){
         if(DuelNow.Phase!=Stage.Rule) return;
@@ -76,7 +84,7 @@ static partial class Program
     static void SayBye(){
         if(DuelNow.NextStep==1){
             for(int i=0;i<8;i++){
-                Check(UI.currentDialog.plainText==Loc.T(TableController.FirstLoss[i]),"017-024 in sequence");
+                Check(UI.currentDialog.plainText==Loc.T(FemmeStory.FirstLoss[i]),"017-024 in sequence");
                 if(i!=7){UI.ContinueConversation();Tick();}
             }
         }
@@ -94,6 +102,11 @@ static partial class Program
         var manifest=new ModManifest();
         e.Init(manifest);e.OnEnable();e.OnEnable();ModHook.OnModAssetsLoaded(new LoadedMod());
         TestLanguages(manifest);
+        TestCandles();
+        var priorStore=PlayerStore.Instance;
+        PlayerStore.Instance=new PlayerStore();
+        try { TestBar(); }
+        finally { PlayerStore.Instance=priorStore; }
         TestTape();
         var ending=ModHelper.endings[ModEntry.Ending]();
         Check(ending.title.Contains("永劫沉沦")&&ending.line==ModEntry.Line,"ending");
@@ -101,6 +114,7 @@ static partial class Program
         Queue(5);Check(Store.storeClientManager.clientStack.Count==0,"Friday");
         Queue(6);Check(Store.storeClientManager.clientStack.Count==1,"Saturday");
         Arrive();
+        Check(DuelNow.Level==1 && DuelNow.Candles==0,"level 1 at counter must start without candles");
         ReadHelp();Check(Store.data[ModEntry.Id+ModEntry.TutorialKey]==1,"saved intro");
         Check(UI.currentDialog.plainText==FemmeLines.First && CounterView.receipt.Contains("本局"),"first invitation");
         Check(Store.currentClientInstance.displayName=="梵·醺儿"&&Store.currentClientInstance.spriteName==ModEntry.PortraitKey,"arrival");
@@ -114,6 +128,8 @@ static partial class Program
         Check(Array.IndexOf(FemmeLines.Waited,UI.currentDialog.plainText)>=0,"return conversation");
         Check(Store.currentClientInstance.displayName==ModEntry.Japanese&&DuelNow.Changes==0,"localization/reset");
         Locale.current="zh-CN";
+        Check(DuelNow.Hand.Count==0,"level one starts empty");
+        ((System.Collections.Generic.List<Card>)DuelNow.Hand).Add(Card.Inspect);
         Choose(0);
         UI.HasPausedConversation=true; Tick(4f);CounterView.pick(1);
         Check(!CounterView.clickable && DuelNow.Phase==Stage.Cups,"paused click");
@@ -137,11 +153,12 @@ static partial class Program
             Choose(0);Choose(1,true);
             if(DuelNow.Phase==Stage.Perdition)End();
             else if(DuelNow.Phase==Stage.Win)SayBye();
-            else Choose(0);
+            else AdvanceReveal();
         }
         Check(Store.playerCash==10&&ModHelper.ends==0&&CounterView.endings==0&&ModHelper.files.Count==0,"demo");
         Check(EmporiumEntry.Instance.items.Count==0,"no practice cassette");
         TestStore();
+        TestBarStory(e);
         PlayerStore.Instance=new PlayerStore();
         Check(ModHelper.special!=null && ModHelper.ends==0,"Special page entry");
         ModHelper.special();ModHelper.special();
@@ -155,6 +172,7 @@ static partial class Program
             Difficulty.Current.id=new[]{"cozy","normal","hard","challenge","custom"}[i%5];
             ModHelper.failWrite=i%11==0;
             PlayerStore.Instance=new PlayerStore();ModHelper.ends=ModHelper.earned=ModHelper.paid=0;
+            SoulStore.Write("candles",0);
             Queue(6);Arrive();
             ReadHelp();
             var d=DuelNow;
@@ -181,7 +199,7 @@ static partial class Program
                         if(UI.currentDialog.choices.Count>0)Choose(0);
                         End();losses++;Check(ModHelper.ends==1 && CounterView.endings==priorEndings+losses &&
                             CounterView.lastEnding.name=="pgst_perdition","native ending once");break;
-                    case Stage.Reveal: Choose(0); break;
+                    case Stage.Reveal: AdvanceReveal(); break;
                     default:throw new Exception("wrong stage");
                 }
             }
@@ -191,9 +209,9 @@ static partial class Program
         Check(UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocaleChanged==null,"remove locale event");
         Check(ModHook.OnGenerateCustomerEarly==null && ModHelper.demo==null && ModHelper.special==null && ModHelper.endings.Count==0 && SpriteDict.Instance.spriteDictionary.Count==0,"unregister");
         Check(ModHook.OnModItemDirectoryInit==null && ModHelper.tapes.Count==0 && ModHook.OnAfterhourArriveLate==null &&
-            ModHook.OnAfterhourLeaveEarly==null && ModHook.OnGameSaving==null,"remove tape registration, search and debug");
+            ModHook.OnAfterhourLeaveEarly==null && ModHook.SavingListeners==0,"remove tape registration, search and debug");
         Check(changed>0 && proposals>changed,"both types of rule change");
-        Check(ModHelper.room==null && ModHelper.overkill==null && ModHook.OnWakingUpLate==null && ModHook.OnGameLoadedLate==null && ModHook.OnShutterOpenedLate==null,"cleanup");
+        Check(ModHelper.room==null && ModHelper.bar==null && ModHelper.overkill==null && ModHook.OnWakingUpLate==null && ModHook.OnGameLoadedLate==null && ModHook.OnShutterOpenedLate==null,"cleanup");
         TestDeferredLocale();
         Console.WriteLine($"PASS mocked native choices + original mod sources. {checks} checks, {wins} cash-outs, 0 rematches, {losses} endings, {proposals} proposals, {changed} paid changes.");
     }

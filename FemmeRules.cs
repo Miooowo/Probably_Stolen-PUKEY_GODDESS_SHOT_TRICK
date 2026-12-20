@@ -86,7 +86,7 @@ namespace SaturdayTrick
             return true;
         }
 
-        private readonly List<Card> hand = new List<Card>(3) {Card.Inspect};
+        private readonly List<Card> hand = new List<Card>(9);
         public IReadOnlyList<Card> Hand => hand;
         public int Tax => Current == Trick.Tax ? 10 : 0;
         public int Minimum => Current==Trick.Fog ? 20 : 0;
@@ -136,9 +136,23 @@ namespace SaturdayTrick
             n=c==Card.Kiss?PlayerLimit-5+level:n+12*(level-1);
             return Math.Max(0,n+Minimum-3*Powers.Rank[Souls.Blessed]);
         }
+        // F9 grants are local to this duel. Don't unlock souls or alter reward draws.
+        readonly HashSet<Card> debugCards = new HashSet<Card>();
+        bool debugOverflow;
+        internal bool GiveDebugCard(Card card)
+        {
+            if ((Phase!=Stage.Bottles && Phase!=Stage.Cups) || CoinPending ||
+                card<=Card.None || card>Card.Cool) return false;
+            hand.Add(card);
+            debugCards.Add(card);
+            debugOverflow=hand.Count>HandLimit;
+            return true;
+        }
+
         public int Power(Card c)
         {
             int rank=Powers.Unlocked(c);
+            if (rank==0 && debugCards.Contains(c)) rank=1;
             while(rank>1 && Player<Need(c,rank))rank--;
             return rank;
         }
@@ -173,7 +187,7 @@ namespace SaturdayTrick
             if (Phase != Stage.Cups || MustPick || CoinPending || index < 0 || index >= hand.Count ||
                 (Tax > 0 && cash < Tax)) return false;
             var card = hand[index];
-            return card != Card.Drunk && Powers.Unlocked(card)>0 && Player>=Need(card) && (Allowed == Card.None || Allowed == card);
+            return Excess==0 && card != Card.Drunk && Power(card)>0 && Player>=Need(card) && (Allowed == Card.None || Allowed == card);
         }
 
         public bool StopCoin()
@@ -218,6 +232,7 @@ namespace SaturdayTrick
                 case Card.Heaven:
                     CoinCup=target;
                     CoinLevel=p;
+                    coinElapsed=0;
                     CoinPending=true;
                     Heads=rng.Next(2)==0;
                     break;
@@ -243,13 +258,85 @@ namespace SaturdayTrick
             return true;
         }
 
+        // One face lasts 0.32 / 0.64 / 1.28 / 3.2 seconds. Pause freezes the face.
+        float coinElapsed;
+        public void AdvanceCoin(float dt)
+        {
+            if (!CoinPending || dt <= 0) return;
+            float seconds = CoinLevel == 4 ? 3.2f : .32f * (1 << (CoinLevel - 1));
+            coinElapsed += Math.Min(.1f,dt);
+            if (coinElapsed >= seconds) { coinElapsed -= seconds; Heads = !Heads; }
+        }
+
+        readonly List<Card> draws = new List<Card>(3);
+        public IReadOnlyList<Card> Draws => draws;
+        public int HandLimit => Powers.HandSize + (Level >= 20 ? 5 : Level >= 16 ? 4 :
+            Level >= 11 ? 3 : Level >= 6 ? 2 : Level >= 2 ? 1 : 0);
+        public int Excess => (Phase == Stage.Reveal || debugOverflow) ? Math.Max(0,hand.Count-HandLimit) : 0;
+        public const int DiscardCredit = 20;
+        internal static int CandleCapacity(int level) => level>=10 ? 3 : level>=6 ? 2 : level>=3 ? 1 : 0;
+        internal int CandlesSpent {get;set;}
+        internal int CandleLimit => CandleCapacity(Phase==Stage.Win ? Level : EntryLevel);
+        internal int Candles => Math.Max(0,CandleLimit-CandlesSpent);
+        internal LossState Loss {get;set;}
+        internal bool CanExitRestroom => Loss==LossState.Restroom || Loss==LossState.Tainted;
+        internal bool VisitMirror(bool enter)
+        {
+            if (Phase!=Stage.Perdition || Loss!=(enter?LossState.Restroom:LossState.Mirror)) return false;
+            Loss=enter?LossState.Mirror:LossState.Restroom;
+            return true;
+        }
+
+        internal string Stakes => Loc.F("玩家 Lv.{0}   ",EntryLevel) +
+            (Powers.Rank[Souls.Curse]>=3 ? Loc.T("诅咒已满，败北无法续命") :
+             CandleLimit==0 ? Loc.T("3 级解锁蜡烛，败北将结束本局") :
+             Candles==0 ? Loc.T("没有蜡烛，败北将结束本局") : Loc.F("蜡烛 {0}   先醉消耗一根，同醉结束本局",Candles));
+        internal string Rescue => Loc.F("一根蜡烛熄灭了。还剩 {0} 根。",Candles);
+        internal string MirrorPrice => Loc.F("购买{0}（{1} 点）",Powers.Name(Souls.Curse),Souls.Price(Souls.Curse));
+        internal string LossReason => Loss==LossState.Tie ? Loc.T("同时醉倒，蜡烛无法救你。") :
+            Loss==LossState.Frozen ? Loc.T("门把手结了冰。") : Loc.T("没有可用的蜡烛。");
+
+        static string Say(string cn, string tw, string en) => Loc.Current == Language.English ? en :
+            Loc.Current == Language.Traditional ? tw : cn;
+        public static string Drop => Say("弃牌","棄牌","Discard");
+        public static string Back => Say("返回","返回","Back");
+        public static string Restroom => Say("洗手间","洗手間","Restroom");
+        public static string Mirror => Say("你的灵魂将被玷污。仍要与镜中的灵魂交易吗？",
+            "你的靈魂將被玷污。仍要與鏡中的靈魂交易嗎？","Your soul will be tainted. Make a deal with the soul in the mirror?");
+        public static string Tainted => Say("你的灵魂被玷污了。","你的靈魂被玷污了。","Your soul has been tainted.");
+        public string Offer => Excess == 0 ? Drop : $"{hand.Count}/{HandLimit} · " +
+            Say($"还需弃 {Excess} 张",$"還需棄 {Excess} 張",$"Discard {Excess}");
+        public string DropLabel => $"{Drop} (+{DiscardCredit})";
+        internal static Card BasicReward(int roll) => roll < 70 ? Card.Inspect : roll < 90 ? Card.Pair : Card.Cool;
+
+        public bool Discard(int slot, out int delta)
+        {
+            delta = 0;
+            if (Excess == 0 || slot < 0 || slot >= hand.Count) return false;
+            delta = DiscardCredit;
+            hand.RemoveAt(slot);
+            if (hand.Count<=HandLimit) debugOverflow=false;
+            Net += delta;
+            HandPage = 0;
+            return true;
+        }
+
         private void Give(Card c)
         {
-            if(hand.Count>=Powers.HandSize)hand.RemoveAt(0);
+            draws.Add(c);
             hand.Add(c);
         }
+
+        private void DrawCup(int index)
+        {
+            Give(BasicReward(rng.Next(100)));
+            Card gift = cups[index].Gift;
+            if (gift != Card.None) Give(gift);
+        }
+
         private void FinishHand()
         {
+            draws.Clear();
             hand.Remove(Card.Drunk);
             if(!Skipped)Liver+=boost*(Pair?2:1);
             if(Transferred){
@@ -257,9 +344,11 @@ namespace SaturdayTrick
                 for(int n=0;n<kiss;n++)Give(Card.Inspect);
                 return;
             }
-            if(hand.Count<Powers.HandSize)Give(new[]{Card.Inspect,Card.Pair,Card.Cool}[rng.Next(3)]);
-            if(!Skipped && cups[MyCup].Gift!=Card.None)Give(cups[MyCup].Gift);
-            if(Pair && cups[FirstCup].Gift!=Card.None)Give(cups[FirstCup].Gift);
+            if (!Skipped)
+            {
+                if (Pair) DrawCup(FirstCup);
+                DrawCup(MyCup);
+            }
             for(int i=0;i<shards;i++)Give(Card.Inspect);
         }
     }

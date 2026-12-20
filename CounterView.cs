@@ -36,6 +36,9 @@ namespace SaturdayTrick
     {
         private readonly DuelReadout hud = new DuelReadout();
         private readonly ChallengePanel panel = new ChallengePanel();
+        private CardFlight flight;
+        private Duel current;
+        private bool inspecting;
         private readonly Sprite[] bottles = new Sprite[13];
         private readonly Dictionary<Art, Sprite> art = new Dictionary<Art, Sprite>();
         private readonly List<Texture2D> pixels = new List<Texture2D>();
@@ -52,6 +55,7 @@ namespace SaturdayTrick
         {
             hud.Build();
             panel.Build(hud.CanvasRoot,confirm);
+            flight = new CardFlight(hud.CanvasRoot,false);
             var actor = StoreClientMono.Instance;
             if (actor == null || actor.image == null) return;
             guest = actor.image;
@@ -159,6 +163,8 @@ namespace SaturdayTrick
 
         internal void Present(Duel d, string receipt, bool intro, bool hand)
         {
+            current=d;
+            inspecting=hand;
             hud.Present(d);
             panel.Present(d,intro,hand);
             if (tray == null) return;
@@ -192,6 +198,7 @@ namespace SaturdayTrick
         {
             hud.Tick(paused,dt);
             panel.Tick(paused);
+            flight?.Tick(current,paused || inspecting,dt);
             if (tray == null || !tray.activeSelf) return;
             if (!paused) time += dt;
             for (int i=0;i<3;i++)
@@ -234,6 +241,7 @@ namespace SaturdayTrick
             foreach (var sprite in art.Values) Object.Destroy(sprite);
             foreach (var bottle in bottles) if (bottle != null) Object.Destroy(bottle);
             foreach (var tex in pixels) Object.Destroy(tex);
+            flight?.Dispose();
             hud.Dispose();
             panel.Dispose();
         }

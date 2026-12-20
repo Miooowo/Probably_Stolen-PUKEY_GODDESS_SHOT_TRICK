@@ -9,6 +9,30 @@ namespace SaturdayTrick
         private const string Prefix="souls.";
         public static int Read(string key,int fallback=0) => ModHelper.GetModDataInt(ModEntry.Id,Prefix+key,fallback);
         public static void Write(string key,int value) => ModHelper.SetModDataInt(ModEntry.Id,Prefix+key,value);
+        // Preserve spent lives across visits. Old builds stored a balance, sometimes above the level cap.
+        internal static void RestoreCandles(Duel d)
+        {
+            int cap=Duel.CandleCapacity(d.EntryLevel);
+            int spent=Read("candlesSpent",-1);
+            d.CandlesSpent=spent>=0 ? Math.Min(spent,Duel.CandleCapacity(Progression.LevelCap)) :
+                Math.Max(0,cap-Math.Max(0,Read("candles",cap)));
+        }
+
+        internal static void ResolveLoss(Duel d)
+        {
+            if (d.Practice || d.Phase!=Stage.Perdition || d.Loss!=LossState.Pending) return;
+            RestoreCandles(d);
+            if (d.Powers.Rank[Souls.Curse]>=3) d.Loss=LossState.Frozen;
+            else if (d.Guest>=d.GuestLimit) d.Loss=LossState.Tie;
+            else if (d.Candles==0) d.Loss=LossState.NoCandle;
+            else
+            {
+                d.CandlesSpent++;
+                Write("candlesSpent",d.CandlesSpent);
+                d.Loss=LossState.Restroom;
+            }
+        }
+
         public static int Wins => Read("wins",ModHelper.GetModDataInt(ModEntry.Id,"duel.guestStep",0));
         internal static Souls Load()
         {
@@ -29,22 +53,67 @@ namespace SaturdayTrick
         }
 
         public static int Slot(int i) => Read("slot"+i)-1;
-        public static bool Waiting => Read("bunny")!=0 || Slot(0)>=0 || Slot(1)>=0 || Slot(2)>=0;
-        internal static void Award(Duel duel,Random rng,int day)
+        static bool HasOffers => Slot(0)>=0 || Slot(1)>=0 || Slot(2)>=0;
+        public static bool Waiting => Read("bunny")>0 || HasOffers;
+
+        // The shop has three physical anchors. Preserve unclaimed offers across
+        // victories, bounded by the remaining ranks of each soul in this save.
+        static void Offer(Random rng,int wins,int day)
         {
-            if(duel.Practice || duel.Phase!=Stage.Win || Read("awardDay",-1)==day)return;
-            int wins=Wins+1;
-            var offers=Load().Draw(rng,wins,day);
-            for(int i=0;i<3;i++){
-                Write("slot"+i,offers[i]+1);
-                Write("host"+i,-1);
+            var book=Load();
+            int[] held=new int[book.Rank.Length];
+            for(int id=0;id<held.Length;id++) held[id]=Read("reserve"+id);
+            for(int slot=0;slot<3;slot++)
+            {
+                int id=Slot(slot);
+                if(id>=0 && id<held.Length) held[id]++;
             }
+            var offers=book.Draw(rng,wins,day,held);
+            for(int slot=0;slot<3;slot++)
+            {
+                int id=Slot(slot);
+                if(id>=0 && id<held.Length) Write("reserve"+id,held[id]);
+                Write("slot"+slot,offers[slot]+1);
+                Write("host"+slot,-1);
+            }
+            Refill();
+        }
+
+        static void Refill()
+        {
+            if(HasOffers)return;
+            int slot=0;
+            for(int id=0;id<Souls.Names.Length && slot<3;id++)
+            {
+                int n=Read("reserve"+id);
+                if(n<=0)continue;
+                Write("reserve"+id,n-1);
+                Write("slot"+slot,id+1);
+                Write("host"+slot,-1);
+                slot++;
+            }
+        }
+
+        internal static bool Award(Duel duel,Random rng,int day,bool bar=false)
+        {
+            // Keep the original day key for migrated Saturday visits.
+            string key=bar?"barAwardDay":"awardDay";
+            if(day<=0 || duel.Practice || duel.Phase!=Stage.Win || Read(key,-1)==day)return false;
+            int wins=Wins+1;
+            Offer(rng,wins,day);
             Write("wins",wins);
-            Write("bunny",rng.Next(100)<85 ? 1:0);
-            Write("x",rng.Next(10001));
-            Write("y",rng.Next(10001));
-            Write("room",duel.BackRoom ? day:-1);
-            Write("awardDay",day);
+            // Migrate against the pre-win level so crossing a threshold grants only its new life.
+            RestoreCandles(duel);
+            Write("candlesSpent",duel.CandlesSpent);
+            if(rng.Next(100)<85)
+            {
+                Write("bunny",Read("bunny")+1);
+                Write("x",rng.Next(10001));
+                Write("y",rng.Next(10001));
+            }
+            if(duel.BackRoom) Write("room",day);
+            Write(key,day);
+            return true;
         }
 
         public static bool VisitRoom(int day)
@@ -101,8 +170,15 @@ namespace SaturdayTrick
 
         public static bool Collect()
         {
-            if(Read("bunny")!=1)return false;
-            Write("bunny",0);
+            int count=Read("bunny");
+            if(count<=0)return false;
+            Write("bunny",count-1);
+            if(count>1)
+            {
+                var rng=new Random();
+                Write("x",rng.Next(10001));
+                Write("y",rng.Next(10001));
+            }
             ModHelper.AddCredit(50,playSound:true);
             return true;
         }
@@ -112,28 +188,33 @@ namespace SaturdayTrick
             if(slot<0 || slot>2 || id<0 || Slot(slot)!=id)return false;
             Write("slot"+slot,0);
             Write("host"+slot,-1);
+            Refill();
             return true;
         }
 
         public static bool Buy(int slot,int id,int day)
         {
-            if(slot<0 || slot>2 || Slot(slot)!=id)return false;
+            if(slot<0 || slot>2 || id<0 || Slot(slot)!=id)return false;
             var book=Load();
             if(!book.Available(id,Wins,day))return false;
             int price=Souls.Price(id);
             if(price>0 && PlayerStore.Instance.playerCash<price)return false;
             Write("slot"+slot,0);
+            Write("host"+slot,-1);
             Write("rank"+id,book.Rank[id]+1);
             if(price>0)ModHelper.AddCredit(-price,playSound:true);
+            Refill();
             return true;
         }
 
-        public static bool Bargain()
+        public static bool Bargain(Duel d)
         {
-            int rank=Read("rank"+Souls.Curse);
-            if(rank>=3 || PlayerStore.Instance.playerCash<10)return false;
+            if(d.Practice || d.Phase!=Stage.Perdition || d.Loss!=LossState.Mirror)return false;
+            int price=Souls.Price(Souls.Curse), rank=Read("rank"+Souls.Curse);
+            if(rank!=d.Powers.Rank[Souls.Curse] || rank>=3 || PlayerStore.Instance.playerCash<price)return false;
+            d.Loss=LossState.Tainted;
             Write("rank"+Souls.Curse,rank+1);
-            ModHelper.AddCredit(-10,playSound:true);
+            ModHelper.AddCredit(-price,playSound:true);
             return true;
         }
     }
