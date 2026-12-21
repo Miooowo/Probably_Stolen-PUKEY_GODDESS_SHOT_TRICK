@@ -213,8 +213,7 @@ namespace SaturdayTrick
                 string lines = "";
                 for(int i=d.HandPage;i<Math.Min(d.Hand.Count,d.HandPage+d.PageSize);i++)
                 {
-                    Card c=d.Hand[i];
-                    lines += (lines.Length>0?"\n":"")+"<color=#FF83B5>"+d.CardLabel(c)+"</color>    "+d.DescribeCard(c);
+                    lines += (lines.Length>0?"\n":"")+"<color=#FF83B5>"+d.SlotLabel(i)+"</color>    "+d.SlotEffect(i);
                 }
                 body.enableWordWrapping = false;
                 body.text = lines;
@@ -224,19 +223,24 @@ namespace SaturdayTrick
                 bool choosing = d.Phase == Stage.Cups;
                 bool reveal = !choosing && d.Phase != Stage.Bottles;
                 title.text = d.BackRoom ? Loc.T("超醉   今夜可前往梵的房门") :
-                    d.Phase==Stage.Win && !d.Practice?Loc.T("胜利"):reveal ? Loc.T("挑战结算") : Loc.T("挑战加成");
+                    d.Overkill?Loc.T("超醉胜利  ·  Overkill"):d.Phase==Stage.Win && !d.Practice?Loc.T("胜利"):reveal ? Loc.T("挑战结算") : Loc.T("挑战加成");
                 for (int i=0;i<3;i++)
                 {
                     string slot = i==0?Loc.T("左"):i==1?Loc.T("中"):Loc.T("右");
                     if (reveal) slot = i==d.MyCup||i==d.FirstCup?(d.Skipped?Loc.T("碎"):Loc.T("你")):i==d.HerCup||i==d.ExtraCup?Loc.T("梵"):Loc.T("余");
                     else if(choosing && i==d.FirstCup)slot=Loc.T("已选");
-                    string separator = Loc.Current == Language.English && d.Visible(i) ? "\n" : "  ";
-                    names[i].text = (reveal || choosing ? slot+separator:"") +
-                        (d.Visible(i) ? d.VisibleBottle(i).Name+"  <color=#FFDC92><b>"+d.StrengthAt(i)+"</b></color>" : Loc.T("？"));
+                    string math=d.CupFormula(i);
+                    string name=d.Visible(i)?d.VisibleBottle(i).Name:Loc.T("？");
+                    string value=math.Length>0?math:d.StrengthAt(i).ToString();
+                    string separator=math.Length>0 || Loc.Current==Language.English ? "\n" : "  ";
+                    names[i].text = (reveal || choosing ? slot+"  ":"") + name +
+                        (d.StrengthKnown(i)?separator+"<color=#FFDC92><b>"+value+"</b></color>":"");
                 }
-                totals.text = d.LastBonus>0 ? Loc.F("挑战 +{0}    喝吐 +{1}    剧情等级 {2}", d.Reward, d.LastBonus, d.Story) :
+                totals.text = d.LastBonus>0 ? CounterNotes.Payout(d) :
                     Loc.F("基础 {0}   同类 ×{1}   特殊酒 {2}   ", d.Points, d.Multiplier, d.Specials)+(d.Powers.Income==2?Loc.T("守财奴 ×2"):Loc.F("剧情等级 {0}", d.Story));
-                payout.text = Loc.T("<size=52%><color=#FF75AE>信用点</color></size>  +") + (d.Reward+d.LastBonus);
+                payout.text = d.Phase!=Stage.Bottles && d.LastBonus==0
+                    ? Loc.F("已到账 +{0}",d.Reward)
+                    : Loc.T("<size=52%><color=#FF75AE>信用点</color></size>  +") + (d.LastBonus>0 ? d.LastBonus : d.Reward);
             }
         }
 
@@ -285,7 +289,7 @@ namespace SaturdayTrick
             if(coin!=null && coin.CoinPending)
             {
                 coin.AdvanceCoin(Time.unscaledDeltaTime);
-                title.text=coin.Heads?Loc.T("天堂   水   −3"):Loc.T("地狱   生命之水   +9");
+                title.text=coin.CoinPreview;
             }
             BindInventory();
             Vector2 size = canvas.rect.size;

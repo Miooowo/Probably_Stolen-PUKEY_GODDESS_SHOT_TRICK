@@ -84,7 +84,7 @@ static partial class Program
         ReadHelp();
         Check(UI.currentDialog.plainText.Contains("Femme Soule") &&
             UI.currentDialog.choices.All(c=>Latin(c.reply.plainText)) && Latin(CounterView.receipt),"English responses");
-        for(Card c=Card.Inspect;c<=Card.Cool;c++)
+        for(Card c=Card.Inspect;c<=Card.Liver;c++)
             Check(Latin(DuelNow.CardLabel(c)) && Latin(DuelNow.DescribeCard(c)),"English card "+c);
         Choose(1);
         Check(UI.currentDialog.choices[1].reply.plainText=="Swap bottles (20 cr)" &&

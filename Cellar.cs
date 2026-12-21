@@ -1,8 +1,57 @@
 using System;
+using System.Collections.Generic;
 
 namespace SaturdayTrick
 {
-    internal enum Card { None, Inspect, Heaven, Clock, Kiss, Smash, Bless, Reset, Boost, Drunk, Pair, Cool }
+    internal enum Card { None, Inspect, Heaven, Clock, Kiss, Smash, Bless, Reset, Boost, Drunk, Pair, Cool, Liver }
+
+    // Charges and duration belong to the individual card, even when two slots
+    // contain the same passive. Removing a card also removes its effect.
+    internal sealed class CardHand : IReadOnlyList<Card>
+    {
+        readonly List<(Card Kind,int Delta,int Turns)> slots = new List<(Card,int,int)>(9);
+        public int Count => slots.Count;
+        public Card this[int i]
+        {
+            get => slots[i].Kind;
+            set => slots[i] = NewSlot(value,1);
+        }
+
+        static (Card,int,int) NewSlot(Card card,int rank) =>
+            (card,card==Card.Liver ? -rank : card==Card.Drunk ? rank : 0,Tricks.Passive(card)?2:0);
+
+        internal void Add(Card card,int rank=1) => slots.Add(NewSlot(card,rank));
+        internal void Clear() => slots.Clear();
+        internal void RemoveAt(int i) => slots.RemoveAt(i);
+        internal int Turns(int i) => slots[i].Turns;
+        internal int Delta(int i) => slots[i].Delta;
+        internal int PerCup
+        {
+            get
+            {
+                int total=0;
+                foreach(var slot in slots) total+=slot.Delta;
+                return total;
+            }
+        }
+
+        internal void FinishRound()
+        {
+            for(int i=Count-1;i>=0;i--)
+            {
+                var slot=slots[i];
+                if(slot.Turns==0) continue;
+                if(slot.Turns==1) slots.RemoveAt(i);
+                else slots[i]=(slot.Kind,slot.Delta,slot.Turns-1);
+            }
+        }
+
+        public IEnumerator<Card> GetEnumerator()
+        {
+            foreach(var slot in slots) yield return slot.Kind;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     // Id is the three-digit suffix on the bottle file. An Astar pour freezes its
     // strength at rule acceptance, even when changing the three bottles again.
@@ -49,7 +98,8 @@ namespace SaturdayTrick
     {
         public static string Name(Card card) => Loc.T(Names[(int)card]);
         private static readonly string[] Names = { "", "查验", "天堂地狱", "错乱之钟", "呕吐之吻",
-            "碎杯破局", "恶魔的祝福", "重置一饮", "兴奋剂", "烂醉", "双杯双饮", "冷静" };
+            "碎杯破局", "恶魔的祝福", "重置一饮", "兴奋剂", "烂醉", "双杯双饮", "冷静", "恶魔之肝" };
+        public static bool Passive(Card c) => c==Card.Drunk || c==Card.Liver;
         public static bool Target(Card c) => c == Card.Inspect || c == Card.Heaven || c == Card.Bless;
     }
 }

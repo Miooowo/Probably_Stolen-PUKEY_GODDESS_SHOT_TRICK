@@ -66,11 +66,14 @@ static partial class Program
         var d=OpenBar(day);
         PrepareTriple(d,excess,tie);
         int initial=Store.playerCash, wins=SoulStore.Wins;
-        Check(!PlayBar(BarMove.Follow) && PlayBar(BarMove.Pour) && PlayBar(BarMove.Pick,1), "stage final drink");
+        Check(!PlayBar(BarMove.Follow) && PlayBar(BarMove.Pour) && Store.playerCash==initial+90 &&
+            !PlayBar(BarMove.Pour) && Store.playerCash==initial+90, "pay challenge exactly once before picking");
+        Check(PlayBar(BarMove.Pick,1), "stage final drink");
+        int bonus=tie?0:3*(2*(15+d.GuestLimit+excess)+(excess>=10?5*excess:0));
         Check(d.Guest==d.GuestLimit+excess && d.Phase==(tie?Stage.Perdition:Stage.Win) &&
-              d.Reward==90 && d.LastBonus==360 && Store.playerCash==initial+450 &&
+              d.Reward==90 && d.LastBonus==bonus && Store.playerCash==initial+90+bonus &&
               SoulStore.Wins==wins+(tie?0:1),"final drink pays once, tie loses");
-        Check(!HellBar.Play(BarMove.Follow) && !PlayBar(BarMove.Pick,2) && Store.playerCash==initial+450,
+        Check(!HellBar.Play(BarMove.Follow) && !PlayBar(BarMove.Pick,2) && Store.playerCash==initial+90+bonus,
             "no click-through to room or double credit");
         return d;
     }
@@ -116,8 +119,8 @@ static partial class Program
             if(d.Phase==Stage.Rule)Check(PlayBar(BarMove.Agree),"accept rule");
         }
         Check(d.Round==7 && d.Guest==76 && d.Player==16 && d.LastXP==15 && d.BackRoom && SoulStore.Wins==7 &&
-              Store.playerCash==844+2*20 && d.LastBonus==360 && d.Reward==49,"full match to exact +10 invitation");
-        Console.WriteLine("PASS 7 rounds, +10 Overkill, 240 -> 884 credits, +15 XP, one victory.");
+              Store.playerCash==1226 && d.WinBonus==552 && d.OverkillBonus==150 && d.Reward==49,"full match to exact +10 invitation");
+        Console.WriteLine("PASS 7 rounds, +10 Overkill, 240 -> 1226 credits, +15 XP, one victory.");
         return d;
     }
 
@@ -145,7 +148,7 @@ static partial class Program
             var debug=OpenBar(1);
             var menu=CustomUIManager.Instance;
             CustomUIManager.Instance=new CustomUIManager{debug=true};
-            Check(ModHelper.cards.Count==11 && !HellBar.Ready() && !PlayBar(BarMove.Pour),"F9 owns input");
+            Check(ModHelper.cards.Count==12 && !HellBar.Ready() && !PlayBar(BarMove.Pour),"F9 owns input");
             var old=ModHelper.cards["酒诡 / 天堂地狱"];
             int begin=debug.Hand.Count;
             foreach(Card card in Enum.GetValues<Card>())
@@ -154,7 +157,7 @@ static partial class Program
                 ModHelper.cards["酒诡 / "+Tricks.Name(card)]();
                 Check(debug.Hand.Last()==card,"exact debug card "+card);
             }
-            Check(debug.Hand.Count==begin+11 && debug.Draws.Count==0 && debug.Power(Card.Heaven)==1 &&
+            Check(debug.Hand.Count==begin+12 && debug.Draws.Count==0 && debug.Power(Card.Heaven)==1 &&
                 debug.Powers.Unlocked(Card.Heaven)==0 && SoulStore.Load().Rank[0]==0,"F9 only affects this duel");
             CustomUIManager.Instance=menu;
             int balance=Store.playerCash, extra=debug.Excess;
@@ -169,12 +172,12 @@ static partial class Program
             int opening=d.Hand.Count;
             old();
             Check(d.Hand.Count==opening && d.Power(Card.Heaven)==0,"stale button cannot affect next visit");
-            Console.WriteLine("PASS F9 bar: 11 cards, input priority, paging, overflow, temporary unlock, stale callback.");
+            Console.WriteLine("PASS F9 bar: 12 cards, input priority, paging, overflow, temporary unlock, stale callback.");
             typeof(Duel).GetProperty("Guest").SetValue(d,d.GuestLimit-1);
             Check(PlayBar(BarMove.Pour),"deal first cups");
             typeof(Duel).GetProperty("Player").SetValue(d,2);
             Locale.current="en";
-            Check(ModHelper.cards.Count==11,"F9 survives language change");
+            Check(ModHelper.cards.Count==12,"F9 survives language change");
             ModHelper.cards["Shot Trick / "+Tricks.Name(Card.Heaven)]();
             Locale.current="zh-Hant";
             ModHelper.cards["酒詭 / "+Tricks.Name(Card.Inspect)]();

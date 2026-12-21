@@ -173,9 +173,10 @@ static partial class Program
             HellBar.Return();
             Check(!map.IsInTransit && !HellBar.Play(BarMove.Return), "cannot leave a committed round");
             int reward=d.Reward;
+            Check(Store.playerCash==cash-20+reward && ModHelper.earned==earned+reward,"pay confirmed rack before pick");
             var playback=new BarPlayback(HellBar.Visit.Table,HellBar.Play);
             Check(playback.Press(BarMove.Pick,1,Store.playerCash) && !HellBar.Play(BarMove.Pick,2) && d.Phase==Stage.Reveal &&
-                  Store.playerCash==cash-20+reward && ModHelper.earned==earned+reward, "pay revealed glasses once");
+                  Store.playerCash==cash-20+reward && ModHelper.earned==earned+reward, "no second payment at reveal");
             Time.frameCount++;
             Check(!HellBar.Play(BarMove.Pick,2) && !playback.Press(BarMove.Next,-1,Store.playerCash),"only playback can advance");
             playback.Accelerate();
@@ -203,9 +204,9 @@ static partial class Program
         var board = new BarBoard();
         {
             var rules=new Progression("normal");
-            var d=new Duel(new System.Random(5),20,120,rules,rules.MaxXP,6);
+            var d=new Duel(new System.Random(5),20,rules,rules.MaxXP,6);
             d.Powers.Rank[Souls.Silver]=d.Powers.Rank[Souls.Gold]=1;
-            var hand=(System.Collections.Generic.List<Card>)d.Hand;
+            var hand=(CardHand)d.Hand;
             while(hand.Count<9) hand.Add(Card.Inspect);
             var t=new BarDuel(d);
             Check(d.HandLimit==9 && t.Choose(BarMove.Hand,-1,50,out _) &&
@@ -226,8 +227,8 @@ static partial class Program
             book.Rank[Souls.Blessed]=1;
             book.Rank[0]=1;
             var rules=new Progression("normal");
-            var d=new Duel(new System.Random(seed),20,120,rules,rules.Threshold(12),seed%10,book);
-            ((System.Collections.Generic.List<Card>)d.Hand)[0]=Card.Inspect;
+            var d=new Duel(new System.Random(seed),20,rules,rules.Threshold(12),seed%10,book);
+            ((CardHand)d.Hand)[0]=Card.Inspect;
             Check(d.Sip(), "aperitif");
             var t=new BarDuel(d);
             int cash=1000;

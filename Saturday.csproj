@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SaturdayTrick</AssemblyName>
     <RootNamespace>SaturdayTrick</RootNamespace>
-    <Version>1.11.0</Version>
+    <Version>1.11.1</Version>
     <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProjectDirectory)\..\..</GameDir>
     <Managed>$(GameDir)\Probably Stolen_Data\Managed</Managed>
     <InstallDir Condition="'$(InstallDir)' == ''">$(GameDir)\Mods\PUKEY_GODDESS_SHOT_TRICK</InstallDir>

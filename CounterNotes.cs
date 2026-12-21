@@ -21,6 +21,10 @@ namespace SaturdayTrick
 
     internal static class CounterNotes
     {
+        internal static string Payout(Duel d) =>
+            Loc.F("胜利 +{0}",d.WinBonus) +
+            (d.OverkillBonus>0 ? Loc.F("   超醉 +{0}",d.OverkillBonus) : "");
+
         public static string Describe(Duel d, bool demo, int balance, int payment, bool saved)
         {
             if (d.Phase == Stage.Left) return "";
@@ -31,12 +35,12 @@ namespace SaturdayTrick
             if (payment > 0) notes += Loc.F("\n已付 {0} {1}", payment, units);
             if (d.Phase == Stage.Bottles && d.Round == 1 && d.Changes == 0 && !demo)
                 notes += "\n"+d.Stakes;
+            if (d.Phase == Stage.Cups || d.Phase == Stage.Reveal || d.Phase == Stage.Win || d.Phase == Stage.Perdition)
+                notes += "\n"+Loc.F("挑战已到账  {0} +{1}",units,d.Reward);
             if (d.Phase == Stage.Cups && d.Notice.Length > 0) notes += "\n" + d.Notice;
-            if (d.Liver > 0) notes += Loc.F("\n恶魔之肝   −{0}", d.Liver);
             if (d.Phase == Stage.Win || d.Phase == Stage.Perdition || d.Phase == Stage.Reveal)
             {
-                notes += $"\n{units} +{d.Reward}";
-                if (d.LastBonus > 0) notes += Loc.F("   喝吐 +{0}", d.LastBonus);
+                if (d.LastBonus>0) notes += "\n"+Payout(d)+$"   {units} +{d.LastBonus}";
                 if (d.Phase != Stage.Reveal)
                 {
                     notes += d.XP == d.Rules.MaxXP && d.LastXP == 0 ? Loc.T("\n已满级") : Loc.F("\n经验 +{0}", d.LastXP);

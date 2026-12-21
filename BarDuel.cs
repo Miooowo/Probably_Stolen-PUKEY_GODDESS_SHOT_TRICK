@@ -72,7 +72,7 @@ namespace SaturdayTrick
                     line = voice.Swap(d, oldRack);
                     break;
                 case BarMove.Pour:
-                    if (!d.Lock()) return false;
+                    if (!d.Lock(out delta)) return false;
                     line = voice.Pour(d);
                     break;
                 case BarMove.Hand:

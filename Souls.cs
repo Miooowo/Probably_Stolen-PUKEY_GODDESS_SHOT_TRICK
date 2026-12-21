@@ -106,7 +106,7 @@ namespace SaturdayTrick
         }
         public int Unlocked(Card c)
         {
-            if(c==Card.Drunk)return 1;
+            if(Tricks.Passive(c))return 1;
             return c>=Card.Heaven && c<=Card.Boost ? Math.Min(4,Rank[c-Card.Heaven]) : 1+Rank[Lost];
         }
     }

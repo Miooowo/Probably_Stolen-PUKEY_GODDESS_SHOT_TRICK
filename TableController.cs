@@ -132,7 +132,8 @@ namespace SaturdayTrick
             var ask = Line(Client.displayName, intro);
             Choice(ask, duel.Round == 1 ? Loc.T("好，陪你喝一杯。") : Loc.T("倒上吧。"), () =>
             {
-                if (!duel.Lock()) throw new InvalidOperationException(Loc.T("重复倒酒"));
+                if (!duel.Lock(out int prize)) throw new InvalidOperationException(Loc.T("重复倒酒"));
+                Apply(prize);
                 if (!practice && duel.Round==1) SoulStore.Commit();
                 Cue("bottles");
                 return Cups(voice.Pour(duel));
@@ -181,8 +182,8 @@ namespace SaturdayTrick
             {
                 int slot = i;
                 Card card = duel.Hand[i];
-                if (bottles) Choice(cards,duel.CardLabel(card),Hand,()=>false);
-                else Choice(cards, duel.CardLabel(card), () => Tricks.Target(card)
+                if (bottles) Choice(cards,duel.SlotLabel(i),Hand,()=>false);
+                else Choice(cards, duel.SlotLabel(i), () => Tricks.Target(card)
                     ? Cups(Loc.T("嗯？你指的是哪杯？"), slot) : Play(slot,-1), () => duel.Usable(slot,Cash));
             }
             if(duel.Hand.Count>duel.PageSize)
@@ -210,7 +211,7 @@ namespace SaturdayTrick
             for(int i=start;i<Math.Min(start+2,duel.Hand.Count);i++)
             {
                 int slot=i;
-                Choice(list,duel.DropLabel+" · "+Tricks.Name(duel.Hand[i]),()=>DropCard(slot));
+                Choice(list,duel.DropLabel+" · "+(Tricks.Passive(duel.Hand[i])?duel.SlotLabel(i):Tricks.Name(duel.Hand[i])),()=>DropCard(slot));
             }
             if (duel.Hand.Count>2) Choice(list,Loc.T("再翻一页。"),()=>Discards(start+2>=duel.Hand.Count?0:start+2));
             Choice(list,Duel.Back,()=>Reveal(Loc.T("选好了？")));

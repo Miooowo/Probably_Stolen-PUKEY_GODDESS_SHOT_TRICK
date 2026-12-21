@@ -23,7 +23,7 @@ namespace SaturdayTrick
         private readonly FemmeVoice voice = new FemmeVoice(new System.Random());
         private readonly FemmeVoice demoVoice = new FemmeVoice(new System.Random());
         private readonly System.Random random = new System.Random();
-        private ConfigEntry<int> fee, bonus;
+        private ConfigEntry<int> fee;
         private ConfigEntry<string> language;
         private ModManifest manifest;
         private static ConfigEntry<bool> pixelDefeat, chains;
@@ -87,8 +87,7 @@ namespace SaturdayTrick
                 () => Loc.T("自动跟随游戏语言。手动选择后固定使用该语言，选择 Auto 恢复跟随。"));
             ApplyLanguage(gameLocaleCode);
             fee = cfg.Define("change", 20, "PGST", () => Loc.T("再次换酒的费用"), 1, 1000,
-                () => Loc.T("每次来访第一次免费，之后每次支付这个金额。"));
-            bonus = cfg.Define("bonus", 120, "PGST", () => Loc.T("每次把梵·醺儿喝吐的奖金"), 1, 5000);
+                () => Loc.T("每轮首次换酒免费，额外免费次数用完后按此收费。"));
             pixelDefeat = cfg.Define("pixelDefeat", true, "PGST", () => Loc.T("使用像素醉酒立绘"),
                 () => Loc.T("关闭后柜台使用 1.4.0 的线稿版。后屋 CG 不受影响。"));
             chains = cfg.Define("nightChains", false, "PGST", () => Loc.T("使用锁链分支"),
@@ -323,7 +322,7 @@ namespace SaturdayTrick
         private Duel CreateDuel()
         {
             var rules = new Progression(Difficulty.Current?.id);
-            var duel = new Duel(random, Math.Max(1, fee.Value), Math.Max(1, bonus.Value),
+            var duel = new Duel(random, Math.Max(1, fee.Value),
                 rules, ReadXP(rules), SoulStore.Wins, SoulStore.Load());
             SoulStore.RestoreCandles(duel);
             return duel;

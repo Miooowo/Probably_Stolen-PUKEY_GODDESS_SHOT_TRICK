@@ -7,8 +7,7 @@ partial class Program
 {
     // Seed rare combinations without adding a test hook to the shipped assembly.
     static void Set(Duel d,string k,object v) => typeof(Duel).GetProperty(k).SetValue(d,v);
-    static List<Card> HandOf(Duel d) => (List<Card>)typeof(Duel)
-        .GetField("hand",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(d);
+    static CardHand HandOf(Duel d) => (CardHand)d.Hand;
     static Duel Prepared(Trick kind, int mix=99, int step=6, int guest=10, Card card=Card.Inspect)
     {
         var d=Make(new Fixed(mix),"normal",0,step);
@@ -30,9 +29,13 @@ partial class Program
     }
     static void CheckMechanics()
     {
+        var rounds=Make(new Fixed(90));
+        Check(rounds.Change(0,out _) && rounds.Lock(out _) && rounds.Drink(1,out _) && rounds.Next()
+            && rounds.ChangePrice==0 && rounds.Change(0,out _) && rounds.ChangePrice==20,
+            "refresh free bottle swap every round");
         var levels=new Progression("normal");
         for(int level=1;level<=20;level++){
-            var model=new Duel(new Random(level),20,120,levels,levels.Threshold(level),0);
+            var model=new Duel(new Random(level),20,levels,levels.Threshold(level),0);
             Check(model.Level==level && model.Hand.Count==(level<6?0:level<15?1:2),"opening hand "+level);
             int cap=new[]{2,3,3,3,3,4,4,4,4,4,5,5,5,5,5,6,6,6,6,7}[level-1];
             Check(model.HandLimit==cap,"capacity "+level);
@@ -66,10 +69,11 @@ partial class Program
             int f=kind==Trick.Double?2:3;
             var d=Prepared(kind,90);
             Check(d.Change(0,out int v)&&v==0&&d.ChangePrice==20*f,"multiplied price");
-            Check(d.Reward==6*f&&d.Bonus==120*f && d.Lock() && d.Drink(0,out v) &&
-                v==6*f && d.Progress==f && d.Player==f && d.Guest==10+f,"multiplier once");
+            Check(d.Reward==6*f&&d.LastBonus==0 && d.Lock(out v) && v==6*f && d.Drink(0,out v) &&
+                v==0 && d.Progress==f && d.Player==f && d.Guest==10+f,"multiplier once");
             TrimHand(d);d.Next();
-            if(f==2){d.Lock();d.Drink(1,out _);TrimHand(d);d.Next();}
+            Check(d.ChangePrice==0,"free again after multiplier");
+            if(f==2){d.Lock(out _);d.Drink(1,out _);TrimHand(d);d.Next();}
             Check(d.Phase==Stage.Rule&&d.RulePrice==d.Pending.Price && d.Current==Trick.None,"expired multiplier");
         }
         var spirit=Prepared(Trick.Spirit);
@@ -80,34 +84,34 @@ partial class Program
         var final=Prepared(Trick.Final,1);
         Check(final.At(0).Id==40&&final.At(1).Id==30&&final.At(2).Id==30&&final.Reward==4,"final mix");
         var decree=Prepared(Trick.Decree);
-        decree.Lock();decree.Drink(0,out _);
+        decree.Lock(out _);decree.Drink(0,out _);
         Check(decree.Guest==5,"reverse guest");
         var last=Prepared(Trick.Last,99,6,65);
-        last.Lock();last.Drink(1,out _);
+        last.Lock(out _);last.Drink(1,out _);
         Check(last.Guest==60 && last.LastBonus==0,"limit recovery");
         var kill=Prepared(Trick.Last,99,6,65,Card.Bless);
-        HandOf(kill).Add(Card.Bless);kill.Lock();kill.Powers.Rank[4]=1;
+        HandOf(kill).Add(Card.Bless);kill.Lock(out _);kill.Powers.Rank[4]=1;
         Set(kill,"Player",10);Set(kill,"PlayerLimit",30);
         Check(kill.Use(0,1,0,out _)&&kill.Use(0,1,0,out _)&&kill.Drink(0,out _) && kill.Phase==Stage.Win,"overkill");
         var bless=Prepared(Trick.Blessing);
-        bless.Lock();bless.Drink(0,out _);
+        bless.Lock(out _);bless.Drink(0,out _);
         Check(bless.PlayerLimit==5&&bless.Phase==Stage.Perdition,"cap penalty");
         var chaos=Prepared(Trick.Chaos,99,6,1,Card.Clock);
         Check(chaos.Hand[0]==Card.Inspect,"chaos");
         var expired=Prepared(Trick.Fog);
-        Check(expired.Lock() && expired.Drink(1,out _) && expired.Next() &&
+        Check(expired.Lock(out _) && expired.Drink(1,out _) && expired.Next() &&
               expired.Current==Trick.None && expired.Minimum==0,"fog expires after one round");
         var sudden=Prepared(Trick.Sudden,91);
-        Check(sudden.Lock() && sudden.Drink(1,out _) && sudden.Next() &&
+        Check(sudden.Lock(out _) && sudden.Drink(1,out _) && sudden.Next() &&
               sudden.Current==Trick.None && sudden.StrongCount==0,"mild bottles return");
         var discard=Prepared(Trick.Hangover);
         Check(!discard.Discard(0,out int reward) && reward==0 && discard.Hand.Count==1 &&
-            discard.Lock() && !discard.Discard(0,out reward) && reward==0 && discard.Net==0,
+            discard.Lock(out _) && !discard.Discard(0,out reward) && reward==0 && discard.Net==discard.Reward,
             "no voluntary discard before or after pouring");
         var pair=Prepared(Trick.Sudden,99,6,0,Card.Pair);
         Set(pair,"Player",2);
         HandOf(pair).Add(Card.Inspect);
-        Check(pair.Lock() && pair.Use(0,0,0,out _),"double special setup");
+        Check(pair.Lock(out _) && pair.Use(0,0,0,out _),"double special setup");
         var cups=(Bottle[])typeof(Duel).GetField("cups",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(pair);
         cups[2]=Bottle.Get(50); cups[0]=Bottle.Get(60);
         Check(pair.Drink(2,out _) && pair.Draws.Count==0 && pair.Drink(0,out _) &&
@@ -122,7 +126,7 @@ partial class Program
         var full=Prepared(Trick.Sudden);
         HandOf(full).Add(Card.Cool);
         Check(full.Powers.HandSize==2,"two initial hand slots");
-        Check(full.Lock() && full.Drink(0,out _) && full.Hand[0]==Card.Inspect &&
+        Check(full.Lock(out _) && full.Drink(0,out _) && full.Hand[0]==Card.Inspect &&
               full.Excess==1 && !full.Next() && full.Hand.Count==3 && full.Draws.Count==1,"full hand never evicts");
         Check(full.Discard(1,out int payout) && payout==20 && !full.Discard(1,out payout) && payout==0 && full.Hand[0]==Card.Inspect && full.Hand.Count==2 &&
               full.Hand[1]==full.Draws[0] && full.Excess==0,"replace chosen card");
@@ -133,23 +137,54 @@ partial class Program
         Check(rolls.Count(c=>c==Card.Inspect)==70 && rolls.Count(c=>c==Card.Cool)==10 &&
               rolls.Count(c=>c==Card.Pair)==20,"basic reward distribution");
         var fog=Prepared(Trick.Fog);
-        fog.Lock();Check(!fog.Usable(0,100),"fog");
+        fog.Lock(out _);Check(!fog.Usable(0,100),"fog");
         Set(fog,"Player",20);Check(!fog.Usable(0,100),"fog plus base");
         Set(fog,"Player",21);Check(fog.Usable(0,100),"fog threshold");
         var limit=Prepared(Trick.Limit);
-        HandOf(limit).Add(Card.Kiss);limit.Powers.Rank[2]=1;limit.Lock();Set(limit,"Player",12);
+        HandOf(limit).Add(Card.Kiss);limit.Powers.Rank[2]=1;limit.Lock(out _);Set(limit,"Player",12);
         Check(limit.Usable(0,100)&&!limit.Usable(1,100),"limit");
         var hang=Prepared(Trick.Hangover);
-        hang.Lock();Check(!hang.Usable(0,100)&&hang.Drink(0,out _)&&hang.Player==6&&!hang.Hand.Contains(Card.Drunk),"hangover");
-        var tax=Prepared(Trick.Tax);tax.Lock();Set(tax,"Player",1);
-        Check(!tax.Use(0,0,9,out _)&&!tax.Use(0,4,50,out _)&&tax.Net==0,"tax no money/invalid");
-        Check(tax.Use(0,0,10,out int delta)&&delta==-10 && tax.Net==-10 && tax.Visible(0)&&!tax.Visible(1),"tax and inspect");
-        foreach(var c in Enum.GetValues<Card>().Where(c=>c!=Card.Drunk&&c!=Card.None)){
+        hang.Lock(out _);Check(!hang.Usable(0,100)&&hang.Drink(0,out _)&&hang.Player==6&&hang.Hand.Contains(Card.Drunk),"hangover first round");
+        Check(HandOf(hang).Turns(0)==1 && hang.Next() && hang.Lock(out _) && hang.Drink(1,out _) &&
+            hang.Player==12 && !hang.Hand.Contains(Card.Drunk),"hangover affects exactly two rounds");
+        var liver=Prepared(Trick.Sudden,99,6,0,Card.Boost);
+        var cards=HandOf(liver);
+        liver.Powers.Rank[6]=2;
+        Set(liver,"Player",14);
+        Set(liver,"PlayerLimit",80);
+        cards.Add(Card.Pair);
+        Check(liver.Lock(out _) && liver.Use(0,0,0,out _) && liver.Use(0,0,0,out _) && liver.Drink(0,out _) &&
+            liver.Drink(1,out _) && liver.Player==24 && cards.PerCup==-4 &&
+            liver.Draws.Count(c=>c==Card.Liver)==2 && liver.Excess==2,"two drinks grant two fresh rank 2 livers");
+        Check(liver.Discard(1,out int price) && price==20 && cards.PerCup==-2 && liver.Discard(0,out price) &&
+            price==20 && cards[1]==Card.Liver && cards.Turns(1)==2 && !liver.Discard(1,out price) && price==0,
+            "discard removes only that slot, no payout at capacity");
+        Check(liver.Next() && liver.Lock(out _) && !liver.Usable(1,100) && liver.Drink(0,out _) &&
+            liver.Player==27 && cards.Turns(1)==1 && TrimHand(liver)==40,"liver round one, two draws from bourbon");
+        Check(liver.Next() && liver.Lock(out _) && liver.Drink(0,out _) && liver.Player==30 && cards.PerCup==0 &&
+            !liver.Hand.Contains(Card.Liver) && liver.Excess==1,"liver expires after second round before refill");
+        var mixed=Prepared(Trick.Sudden,99,6,0,Card.Pair);
+        Set(mixed,"Player",2);
+        HandOf(mixed).Add(Card.Drunk);
+        Check(mixed.Lock(out _) && mixed.Use(0,0,0,out _) && mixed.Drink(0,out _) && mixed.Drink(1,out _) &&
+            mixed.Player==14 && mixed.Discard(0,out price) && price==20 && HandOf(mixed).PerCup==0,
+            "hangover per cup, discard cancels second round");
+        var slots=new CardHand();
+        slots.Add(Card.Liver,3);
+        slots.FinishRound();
+        slots.Add(Card.Liver,2);
+        slots.FinishRound();
+        Check(slots.Count==1 && slots.Turns(0)==1 && slots.PerCup==-2,"independent durations for identical cards");
+        Console.WriteLine("PASS passive hand slots, paired drinks, overflow payout, independent two-round expiry.");
+        var tax=Prepared(Trick.Tax);tax.Lock(out _);Set(tax,"Player",1);
+        Check(!tax.Use(0,0,9,out _)&&!tax.Use(0,4,50,out _)&&tax.Net==tax.Reward,"tax no money/invalid");
+        Check(tax.Use(0,0,10,out int delta)&&delta==-10 && tax.Net==tax.Reward-10 && tax.Visible(0)&&!tax.Visible(1),"tax and inspect");
+        foreach(var c in Enum.GetValues<Card>().Where(c=>!Tricks.Passive(c)&&c!=Card.None)){
             var d=Prepared(Trick.Sudden,99,6,0,c);
             for(int j=0;j<7;j++)d.Powers.Rank[j]=1;
             int before=d.Need(c);
             Set(d,"Player",before);
-            d.Lock();Check(d.Use(0,0,0,out _),"use "+c);
+            d.Lock(out _);Check(d.Use(0,0,0,out _),"use "+c);
             if(c==Card.Heaven)
             {
                 bool start=d.Heads;
@@ -172,18 +207,18 @@ partial class Program
             if(c==Card.Clock)Check(d.ExtraCup==2&&d.Progress==2&&d.Guest==10,"clock");
             if(c==Card.Bless)Check(d.Player==before+10,"double");
             if(c==Card.Reset)Check(d.Hand.Count==2,"reset");
-            if(c==Card.Boost)Check(d.Liver==1,"boost");
+            if(c==Card.Boost)Check(d.Hand.Last()==Card.Liver && HandOf(d).PerCup==-1,"boost");
         }
         var seen=new HashSet<Trick>();
         var art=new HashSet<int>();var gifts=new HashSet<Card>();
         for(int seed=0; seed<10000; seed++){
             var book=new Souls();
             for(int j=0;j<7;j++)book.Rank[j]=1;
-            var d=new Duel(new Random(seed),20,120,new Progression("challenge"),36,seed%5,book);
+            var d=new Duel(new Random(seed),20,new Progression("challenge"),36,seed%5,book);
             Set(d,"GuestLimit",100);
             for(int i=0;i<3;i++){
                 for(int s=0;s<3;s++)art.Add(d.At(s).Id);
-                d.Lock();d.Drink(0,out _);
+                d.Lock(out _);d.Drink(0,out _);
                 if(d.VisibleBottle(0).Gift!=Card.None){
                     Check(d.Draws.Count==2 && d.Draws.Last()==d.VisibleBottle(0).Gift &&
                           d.Hand.Contains(d.Draws.Last()),"special grants matching card");

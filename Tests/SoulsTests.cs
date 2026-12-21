@@ -24,14 +24,14 @@ partial class Program
         s.Rank[Souls.Curse]=s.Rank[Souls.Lost]=3;
         for(int i=7;i<=13;i++)s.Rank[i]=1;
         for(int i=16;i<=19;i++)s.Rank[i]=1;
-        var d=new Duel(new Fixed(90),20,120,new Progression("normal"),0,12,s);
+        var d=new Duel(new Fixed(90),20,new Progression("normal"),0,12,s);
         Check(d.Story==5 && s.HandSize==4 && s.Capacity==66 && d.PlayerLimit==81 && d.Hand.Count==1,"perks stack");
-        Check(d.Need(Card.Inspect)==0 && d.Power(Card.Inspect)==1 && d.Bonus==240 && d.Reward==12,"blessed and miser");
+        Check(d.Need(Card.Inspect)==0 && d.Power(Card.Inspect)==1 && d.LastBonus==0 && d.Reward==12,"blessed and miser");
         Set(d,"Player",34);Check(d.Power(Card.Inspect)==4 && d.Power(Card.Heaven)==3,"automatic rank");
         for(int i=0;i<5;i++)Check(d.Change(0,out int delta)&&delta==0,"extra free change");
-        Check(!d.Change(0,out _) && d.Lock() && d.Drink(1,out _) && d.Next(),"paid and pour");
-        for(int i=0;i<4;i++)Check(d.Change(0,out _),"free per round");
-        Check(d.ChangePrice==20,"first free per visit");
+        Check(!d.Change(0,out _) && d.Lock(out _) && d.Drink(1,out _) && d.Next(),"paid and pour");
+        for(int i=0;i<5;i++)Check(d.Change(0,out _),"free per round");
+        Check(d.ChangePrice==20,"base + soul swaps per round");
         s.Consume();
         Check(s.Rank[0]==4 && s.Free==3 && s.Capacity==60 && s.Income==1 && s.HandSize==4,"expires only temporary");
         var rng=new Random(7312);
@@ -50,7 +50,9 @@ partial class Program
             for(int amount=9;amount<=11;amount++){
                 var win=Make(new Fixed(99),"normal",0,step);
                 Set(win,"Guest",win.GuestLimit+amount-5);
-                win.Lock();win.Drink(0,out _);
+                win.Lock(out _);win.Drink(0,out _);
+                Check(win.WinBonus==2*(win.Guest+win.Player) && win.OverkillBonus==(amount<10?0:amount*5),
+                    "all excess counts from +10, independent of room unlock");
                 Check(win.BackRoom==(step>=6 && amount>=10),"overkill boundary");
                 var next=Make(new Fixed(99),"normal",win.XP,step+1);
                 Check(!win.Next()&&next.Player==0&&next.Guest==0&&next.Changes==0 && !next.BackRoom,"fresh visit");

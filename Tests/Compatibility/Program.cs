@@ -141,7 +141,7 @@ void ExerciseBar()
     var ranks = (int[])powers.GetType().GetField("Rank").GetValue(powers);
     ranks[7] = ranks[8] = ranks[9] = 1;
     ranks[15] = 3;
-    var duel = Activator.CreateInstance(ModType("Duel"), new RouteRandom(), 20, 120, rules, xp, 6, powers);
+    var duel = Activator.CreateInstance(ModType("Duel"), new RouteRandom(), 20, rules, xp, 6, powers);
     var visit = Activator.CreateInstance(ModType("BarVisit"), members, null, new[]{duel}, null);
     object Read(string key) => duel.GetType().GetProperty(key, members).GetValue(duel);
     int frame = 0, credits = 240;
@@ -160,8 +160,11 @@ void ExerciseBar()
     }
     for (int round = 1; round <= 18; round++)
     {
+        int beforePour=credits, prize=(int)Read("Reward");
         Move("Pour");
+        if (credits!=beforePour+prize) throw new Exception("Missing prize before cup selection");
         Move("Pick", 1);
+        if (credits!=beforePour+prize+(int)Read("LastBonus")) throw new Exception("Unexpected drink payout");
         if (Read("Phase").ToString() != "Reveal") break;
         if ((int)Read("Excess")>0)
         {
@@ -177,9 +180,9 @@ void ExerciseBar()
         if (Read("Phase").ToString() == "Rule") Move("Agree");
     }
     if (!(bool)Read("BackRoom") || (int)Read("Guest") != 76 || (int)Read("Player") != 16 ||
-        (int)Read("GuestLimit") != 66 || (int)Read("Round") != 7 || credits != 844+2*20 ||
+        (int)Read("GuestLimit") != 66 || (int)Read("Round") != 7 || credits != 1226 ||
         (int)Read("LastXP") != 15) throw new Exception("Unexpected fixed route settlement");
-    Console.WriteLine("PASS packaged DLL: one sip, 7 rounds, Overkill 76/66, player 16, 240 -> 884, XP +15");
+    Console.WriteLine("PASS packaged DLL: one sip, 7 rounds, Overkill 76/66, player 16, 240 -> 1226, XP +15");
 }
 
 // Same deterministic inputs as FullBarRun in Tests/Counter/BarStoryTests.cs.

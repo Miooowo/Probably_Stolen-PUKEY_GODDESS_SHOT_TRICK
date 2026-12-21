@@ -31,7 +31,7 @@ namespace SaturdayTrick
             new Proposal(Trick.Limit,"限制",3,5,200,"每轮从手牌里随机挑一种酒诡卡。\n这一轮只准用这种牌。","让我把你绑起来，好吗？"),
             new Proposal(Trick.Decree,"恶魔谕令",3,5,200,"梵喝下的酒会从她的醉酒度里扣除。\n要是喝到水，反倒会让她更醉。","我就是规则！"),
             new Proposal(Trick.Last,"终杯宣告",3,5,300,"梵的醉酒度必须比上限高出至少 10 点才会输。\n只到上限却未超醉，她就会恢复到上限减 6。","最后的干杯！\n细细品味着喝吧！"),
-            new Proposal(Trick.Hangover,"宿醉",4,5,200,"一张随机手牌变成「烂醉」。\n这轮你喝下的酒会多添 1 点醉意。","宿醉是幸福的调味料！"),
+            new Proposal(Trick.Hangover,"宿醉",4,5,200,"一张随机手牌变成「烂醉」。\n两轮内，每杯酒多添 1 点醉意。","宿醉是幸福的调味料！"),
             new Proposal(Trick.Blessing,"梵的祝福",4,5,300,"你喝的酒必须比梵的度数高。\n否则本次来访，你的醉酒度上限降低 10 点。","为你献上女神的祈祷。"),
             new Proposal(Trick.Tax,"诡计税",2,5,200,"每用一张酒诡卡，就要付 10 点。\n直接选杯无需付费。","地狱里也是有钱能使鬼推磨呢。")
         };
@@ -86,13 +86,12 @@ namespace SaturdayTrick
             return true;
         }
 
-        private readonly List<Card> hand = new List<Card>(9);
+        private readonly CardHand hand = new CardHand();
         public IReadOnlyList<Card> Hand => hand;
         public int Tax => Current == Trick.Tax ? 10 : 0;
         public int Minimum => Current==Trick.Fog ? 20 : 0;
         public Card Allowed { get; private set; }
         public string Notice { get; private set; } = "";
-        public int Liver { get; private set; }
         public bool Skipped { get; private set; }
         public bool Transferred { get; private set; }
         public bool MustPick { get; private set; }
@@ -105,15 +104,22 @@ namespace SaturdayTrick
         public int CoinCup { get; private set; }
         public bool Heads;
         private bool twice, half;
-        private int penalty, boost, kiss, shards;
+        private int penalty, kiss, shards;
+        readonly List<int> stimulants = new List<int>();
 
         private void StartRound()
         {
             Skipped = Transferred = twice = Pair = half = MustPick = false;
             FirstCup=-1;
-            extraFree=Powers.Free;
-            boost=kiss=shards=0;
-            Allowed = Current == Trick.Limit && hand.Count > 0 ? hand[rng.Next(hand.Count)] : Card.None;
+            stimulants.Clear();
+            kiss=shards=0;
+            Allowed=Card.None;
+            if (Current==Trick.Limit)
+            {
+                var options=new List<Card>();
+                foreach(var c in hand) if (!Tricks.Passive(c)) options.Add(c);
+                if(options.Count>0) Allowed=options[rng.Next(options.Count)];
+            }
             Deal();
         }
 
@@ -127,7 +133,7 @@ namespace SaturdayTrick
         private void RandomizeHand()
         {
             for(int i=0; i<hand.Count; i++)
-                if (hand[i] != Card.Drunk) hand[i] = RandomCard();
+                if (!Tricks.Passive(hand[i])) hand[i] = RandomCard();
         }
 
         public int Need(Card c,int level=1)
@@ -142,7 +148,7 @@ namespace SaturdayTrick
         internal bool GiveDebugCard(Card card)
         {
             if ((Phase!=Stage.Bottles && Phase!=Stage.Cups) || CoinPending ||
-                card<=Card.None || card>Card.Cool) return false;
+                card<=Card.None || card>Card.Liver) return false;
             hand.Add(card);
             debugCards.Add(card);
             debugOverflow=hand.Count>HandLimit;
@@ -156,9 +162,17 @@ namespace SaturdayTrick
             while(rank>1 && Player<Need(c,rank))rank--;
             return rank;
         }
+        internal string PassiveBadge(int i) => hand.Delta(i).ToString("+0;-0;0")+" · "+Loc.F("{0}轮",hand.Turns(i));
+
+        public string SlotLabel(int i) => Tricks.Passive(hand[i])
+            ? Loc.F("{0} · 剩 {1} 轮",Tricks.Name(hand[i]),hand.Turns(i)) : CardLabel(hand[i]);
+
+        public string SlotEffect(int i) => Tricks.Passive(hand[i])
+            ? Loc.F("被动 · 每杯醉意 {0}",hand.Delta(i).ToString("+0;-0;0")) : DescribeCard(hand[i]);
+
         public string CardLabel(Card c)
         {
-            if(c==Card.Drunk)return Loc.T("烂醉   本轮多醉一点");
+            if(Tricks.Passive(c)) return Tricks.Name(c);
             int p=Power(c);
             string label=Tricks.Name(c)+" Lv."+(p==4?"MAX":p.ToString());
             return label+"  "+(Player<Need(c)?Loc.T("需醉 ")+Need(c):Loc.T("可用"));
@@ -175,10 +189,12 @@ namespace SaturdayTrick
                 case Card.Clock:return Loc.F("{0}% 让梵喝两杯", Math.Min(100,30+p*20));
                 case Card.Kiss:return Loc.F("转移醉意，清手牌后留 {0} 张查验", p-1);
                 case Card.Smash:return Loc.T("砸杯免喝")+new[]{"","", Loc.T("，一半机会得查验"),Loc.T("，得一张查验"),Loc.T("，得两张查验")}[p];
-                case Card.Boost:return Loc.F("这轮每喝一杯，以后少醉 {0} 点", p);
+                case Card.Boost:return Loc.F("本轮每杯获得恶魔之肝，随后两轮每杯 −{0}", p);
                 case Card.Heaven:return Loc.T("停下硬币变酒，速度 ")+new[]{"","100%","50%","25%","10%"}[p];
                 case Card.Reset:return Loc.T("重抽手牌")+new[]{"","",Loc.T("，25% 得查验"),Loc.T("，50% 得查验"),Loc.T("，再得查验")}[p];
-                default:return Loc.T("本轮多醉一点");
+                case Card.Drunk: return Loc.F("被动 · 每杯醉意 {0}","+1");
+                case Card.Liver: return Loc.F("被动 · 每杯醉意 {0}","-1");
+                default:return "";
             }
         }
 
@@ -187,7 +203,7 @@ namespace SaturdayTrick
             if (Phase != Stage.Cups || MustPick || CoinPending || index < 0 || index >= hand.Count ||
                 (Tax > 0 && cash < Tax)) return false;
             var card = hand[index];
-            return Excess==0 && card != Card.Drunk && Power(card)>0 && Player>=Need(card) && (Allowed == Card.None || Allowed == card);
+            return Excess==0 && !Tricks.Passive(card) && Power(card)>0 && Player>=Need(card) && (Allowed == Card.None || Allowed == card);
         }
 
         public bool StopCoin()
@@ -236,7 +252,12 @@ namespace SaturdayTrick
                     CoinPending=true;
                     Heads=rng.Next(2)==0;
                     break;
-                case Card.Bless: weights[target] *= p+1; break;
+                case Card.Bless:
+                    weights[target] *= p+1;
+                    var side=Loc.T(target==0?"左":target==1?"中":"右");
+                    Notice=(Factor>1 ? Loc.F("全局 ×{0}   ",Factor) : "") +
+                        Loc.F("{0}杯祝福 ×{1}",side,weights[target]);
+                    break;
                 case Card.Clock:
                     twice = rng.Next(100)<30+20*p;
                     Notice += twice ? Loc.T(" · 梵喝两杯") : Loc.T(" · 没响");
@@ -247,7 +268,7 @@ namespace SaturdayTrick
                     MustPick=Skipped=true;
                     shards=p==4?2:p==3||p==2&&rng.Next(2)==0?1:0;
                     break;
-                case Card.Boost: boost+=p; break;
+                case Card.Boost: stimulants.Add(p); break;
                 case Card.Reset:
                     if (hand.Count == 0) hand.Add(Card.Inspect);
                     RandomizeHand();
@@ -321,10 +342,10 @@ namespace SaturdayTrick
             return true;
         }
 
-        private void Give(Card c)
+        private void Give(Card c,int rank=1)
         {
             draws.Add(c);
-            hand.Add(c);
+            hand.Add(c,rank);
         }
 
         private void DrawCup(int index)
@@ -332,13 +353,13 @@ namespace SaturdayTrick
             Give(BasicReward(rng.Next(100)));
             Card gift = cups[index].Gift;
             if (gift != Card.None) Give(gift);
+            foreach(int rank in stimulants) Give(Card.Liver,rank);
         }
 
         private void FinishHand()
         {
             draws.Clear();
-            hand.Remove(Card.Drunk);
-            if(!Skipped)Liver+=boost*(Pair?2:1);
+            hand.FinishRound();
             if(Transferred){
                 hand.Clear();
                 for(int n=0;n<kiss;n++)Give(Card.Inspect);

@@ -13,7 +13,7 @@ static partial class Program
                 var rules=new Progression(mode);
                 Duel Start(int xp,int wins=6)
                 {
-                    var d=new Duel(new Random(5),20,120,rules,xp,wins,SoulStore.Load());
+                    var d=new Duel(new Random(5),20,rules,xp,wins,SoulStore.Load());
                     SoulStore.RestoreCandles(d);
                     return d;
                 }
@@ -38,18 +38,18 @@ static partial class Program
                     var d=Start(rules.Threshold(unlock)-1);
                     Check(d.Candles==0,"spent lives stay spent");
                     PrepareTriple(d,0);
-                    Check(d.Lock() && d.Drink(1,out _) && d.Phase==Stage.Win && d.Level==unlock &&
+                    Check(d.Lock(out _) && d.Drink(1,out _) && d.Phase==Stage.Win && d.Level==unlock &&
                         SoulStore.Award(d,new Random(3),1,true) && d.Candles==1,"one life at threshold "+unlock);
                     var loss=Start(d.XP);
                     Check(loss.Candles==1,"new life persists");
                     PrepareTriple(loss,-1,true);
-                    Check(loss.Lock() && loss.Drink(1,out _) && loss.Phase==Stage.Perdition,"solo loss");
+                    Check(loss.Lock(out _) && loss.Drink(1,out _) && loss.Phase==Stage.Perdition,"solo loss");
                     SoulStore.ResolveLoss(loss);
                     SoulStore.ResolveLoss(loss);
                     Check(loss.Loss==LossState.Restroom && loss.Candles==0,"spend once");
                     var win=Start(loss.XP);
                     PrepareTriple(win,0);
-                    Check(win.Lock() && win.Drink(1,out _) && win.Phase==Stage.Win &&
+                    Check(win.Lock(out _) && win.Drink(1,out _) && win.Phase==Stage.Win &&
                         SoulStore.Award(win,new Random(1),2) && win.Candles==0 && Start(win.XP).Candles==0,
                         "same-tier victory cannot refill");
                 }
@@ -57,7 +57,7 @@ static partial class Program
                 SoulStore.Write("candles",3);
                 var edge=Start(rules.Threshold(3)-1);
                 PrepareTriple(edge,-1,true);
-                Check(edge.Candles==0 && edge.Lock() && edge.Drink(1,out _) &&
+                Check(edge.Candles==0 && edge.Lock(out _) && edge.Drink(1,out _) &&
                     edge.Level==3 && edge.EntryLevel==2,"last drink crosses level 3");
                 SoulStore.ResolveLoss(edge);
                 Check(edge.Loss==LossState.NoCandle && edge.Candles==0 && !edge.VisitMirror(true) &&

@@ -18,7 +18,7 @@ partial class Program
         public override int Next(int limit) => limit == 100 ? mix : 0;
     }
 
-    static Duel Make(Random random, string mode="normal", int xp=0, int step=0) => new Duel(random, 20, 120, new Progression(mode),xp,step);
+    static Duel Make(Random random, string mode="normal", int xp=0, int step=0) => new Duel(random, 20, new Progression(mode),xp,step);
 
     static int Main()
     {
@@ -73,7 +73,7 @@ partial class Program
         Check(first.Change(-20,out var value) && value == 0, "free for negative balance");
         Check(!first.Change(19,out value) && value == 0 && first.Changes == 1, "too little cash");
         Check(first.Change(20,out value) && value == -20 && first.Net == -20, "exact funds");
-        Check(first.Leave() && !first.Lock() && !first.Leave(), "decline");
+        Check(first.Leave() && !first.Lock(out _) && !first.Leave(), "decline");
         Check(Make(new Fixed(25)).ChangePrice == 0, "new visit");
         var modes = new[]{"cozy","normal","hard","challenge","custom"};
         int[] caps={3,6,9,12,6}, maxima={1237,1372,1934,2128,1372};
@@ -109,13 +109,13 @@ partial class Program
         var repeatSlot=Make(new Fixed(90),"normal",0,10);
         chatter.Arrive(repeatSlot,false,true);
         for(int i=1;i<=3;i++){
-            repeatSlot.Lock(); repeatSlot.Drink(1,out _);
+            repeatSlot.Lock(out _); repeatSlot.Drink(1,out _);
             var line=chatter.React(repeatSlot,false);
             if(i==3)Check(line.Contains("中间"),"third consecutive pick of middle cup");
             TrimHand(repeatSlot);repeatSlot.Next();
         }
         var firstDefeat = Make(new Fixed(99),"cozy");
-        chatter.Arrive(firstDefeat,false,false);firstDefeat.Lock();firstDefeat.Drink(1,out _);
+        chatter.Arrive(firstDefeat,false,false);firstDefeat.Lock(out _);firstDefeat.Drink(1,out _);
         Check(FemmeLines.OneGlass.Contains(chatter.React(firstDefeat,false)),"first glass");
         var alternate=Make(new Fixed(90));
         chatter.Arrive(alternate,false,false);
@@ -123,29 +123,29 @@ partial class Program
         Check(alternate.Change(0,out _) && FemmeLines.Same.Contains(chatter.Swap(alternate,oldRack)),"identical deal");
         var mild=Make(new Fixed(90));
         for(int i=1;i<=3;i++){
-            Check(mild.Lock()&&mild.Drink(1,out value),"mild");
-            Check(mild.Player==i && mild.Guest==i && mild.Progress==i && value==6,"mild score");
+            Check(mild.Lock(out value)&&value==6&&mild.Drink(1,out value),"mild");
+            Check(mild.Player==i && mild.Guest==i && mild.Progress==i && value==0,"mild score");
             TrimHand(mild);Check(mild.Next(),"advance to proposal");
         }
         Check(mild.Phase==Stage.Rule && mild.Pending.Kind==Trick.Double && mild.Progress==0,"third cup");
-        Check(!mild.Lock()&&!mild.Drink(1,out value)&&!mild.Next()&&!mild.Change(500,out value),"no jumping the queue");
+        Check(!mild.Lock(out _)&&!mild.Drink(1,out value)&&!mild.Next()&&!mild.Change(500,out value),"no jumping the queue");
         Check(!mild.Reroll(99,out value) && value==0 && mild.Net==18+20,"insufficient");
         Check(mild.Reroll(100,out value)&&value==-100&&mild.Pending.Kind==Trick.Water,"fee");
         Check(mild.Accept()&&!mild.Accept()&&!mild.Reroll(1000,out value)&&mild.Reward==0,"water preview");
-        Check(mild.Lock()&&mild.Drink(1,out value)&&value==0&&mild.Guest==0&&mild.Player==0&&mild.PendingXP==3,"water");
+        Check(mild.Lock(out _)&&mild.Drink(1,out value)&&value==0&&mild.Guest==0&&mild.Player==0&&mild.PendingXP==3,"water");
         var tie=Make(new Fixed(99),"challenge",30);
         for(int i=1;i<=3;i++){
-            Check(tie.Lock()&&tie.Drink(2,out value)&&value==(i==3?150:30),"all strong");
+            Check(tie.Lock(out value)&&value==30&&tie.Drink(2,out value)&&value==0,"all strong");
             if(i<3){TrimHand(tie);tie.Next();}
         }
-        Check(tie.Phase==Stage.Perdition&&tie.Wins==1&&tie.Net==210&&tie.PlayerLimit==15&&tie.LevelUp,"simultaneous");
+        Check(tie.Phase==Stage.Perdition&&tie.Wins==0&&tie.LastBonus==0&&tie.Net==90&&tie.PlayerLimit==15&&tie.LevelUp,"simultaneous");
         Check(!tie.Next()&&!tie.Leave()&&tie.XP==45,"terminal");
         Check(FemmeLines.Together.Contains(chatter.React(tie,false)),"tie mood");
         Check(FemmeLines.DemoLoss.Contains(chatter.React(tie,true)),"demo ending");
         CheckMechanics();
         CheckSouls();
         var upgrade=Make(new Fixed(99),"cozy",26);
-        upgrade.Lock();upgrade.Drink(1,out _);
+        upgrade.Lock(out _);upgrade.Drink(1,out _);
         Check(upgrade.LevelUp&&upgrade.PlayerLimit==16&&FemmeLines.Stronger.Contains(chatter.React(upgrade,false)),"level up reaction");
         int win=0,loss=0,ties=0;
         var random=new Random(1982);
@@ -175,14 +175,16 @@ partial class Program
                     if(ok) spoken.Add(chatter.Swap(d,old));
                 }
                 Check(!d.Drink(0,out value)&&value==0&&!d.Next(),"cannot skip");
-                Check(d.Lock()&&!d.Lock()&&!d.Change(balance,out value)&&!d.Leave(),"locked");
+                Check(d.Lock(out value) && value==d.Reward,"pay rack on confirmation");
+                balance+=value;
+                Check(!d.Lock(out value) && value==0 && balance==d.Net+20 && !d.Change(balance,out value)&&!d.Leave(),"locked");
                 spoken.Add(chatter.Pour(d));
                 Check(!d.Drink(-1,out value)&&!d.Drink(3,out value),"out of range");
                 Check(d.StrengthAt(1)==0&&d.Drink(random.Next(3),out value),"choose");
                 Check(d.MyCup!=d.HerCup&&Enumerable.Range(0,3).Count(x=>d.VisibleBottle(x).Strong)==d.StrongCount,"shuffle");
                 balance+=value;
                 Check(balance==d.Net+20&&!d.Drink(0,out value)&&value==0,"idempotent");
-                Check(d.Round<=200&&d.ChangePrice==20*d.Factor,"round cap");
+                Check(d.Round<=200&&d.ChangePrice==(d.Changes==0?0:20*d.Factor),"round cap");
                 string said=chatter.React(d,false);spoken.Add(said);
                 if(d.Phase==Stage.Perdition){
                     loss++;
@@ -192,7 +194,7 @@ partial class Program
                 }
                 if(d.Phase==Stage.Win){
                     win++;
-                    Check(!d.Next() && !d.Lock() && d.Leave(),"only one duel");
+                    Check(!d.Next() && !d.Lock(out _) && d.Leave(),"only one duel");
                     spoken.Add(chatter.Leave(d,false));break;
                 }
                 int previousDrink=d.Player;

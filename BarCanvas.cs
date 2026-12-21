@@ -45,7 +45,8 @@ namespace SaturdayTrick
                     {
                         var tex=sheet.texture;
                         var r=BarBoard.Tile("card"+(int)c);
-                        var face=Afterglow.Paint(Child(tile,"Face",0,22,130,230),tex,Color.white,false);
+                        var face=Afterglow.Paint(Child(tile,"Face",0,22,130,230),tex,
+                            c==Card.Liver ? new Color32(147,255,223,255) : Color.white,false);
                         face.uvRect=new Rect((float)r.x/tex.width,1f-(float)(r.y+r.h)/tex.height,
                             (float)r.w/tex.width,(float)r.h/tex.height);
                     }
@@ -54,14 +55,16 @@ namespace SaturdayTrick
             }
             elapsed+=dt;
             root.SetAsLastSibling();
+            float step=Mathf.Min(172f,620f/cards.Count);
             for(int i=0;i<cards.Count;i++)
             {
                 float t=Mathf.Clamp01((elapsed-.24f-i*.11f)/.46f);
                 float left=1-t;
                 var r=cards[i];
-                r.anchoredPosition=new Vector2((i-(cards.Count-1)*.5f)*172+370*left*left,
+                r.anchoredPosition=new Vector2((i-(cards.Count-1)*.5f)*step+370*left*left,
                     -140*left+74*Mathf.Sin(Mathf.PI*t));
-                r.localScale=new Vector3(t*Mathf.Abs(Mathf.Cos(Mathf.PI*t)),t,1);
+                float size=t*step/172f;
+                r.localScale=new Vector3(size*Mathf.Abs(Mathf.Cos(Mathf.PI*t)),size,1);
                 r.localRotation=Quaternion.Euler(0,0,-18*left);
             }
         }

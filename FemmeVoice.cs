@@ -70,7 +70,7 @@ namespace SaturdayTrick
         public string React(Duel d, bool practice)
         {
             if (d.Phase == Stage.Perdition)
-                return Draw(practice ? L.DemoLoss : d.LastBonus > 0 ? L.Together : L.Yours);
+                return Draw(practice ? L.DemoLoss : d.Guest >= d.GuestLimit ? L.Together : L.Yours);
             if (d.Phase == Stage.Win)
             {
                 if (d.LevelUp) return Draw(L.Stronger);

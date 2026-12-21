@@ -32,7 +32,7 @@ namespace SaturdayTrick
                 bool usable=d.Usable(i,cash), up=over && i==hotIndex;
                 int y=up?826:874+Math.Abs(2*j+1-n)*5;
                 if(up) Art("solid",x,y,146,253,usable?Mint:Pink);
-                Art("card"+(int)card,x,y,up?140:126,up?247:223,
+                CardFace(d,i,x,y,up?140:126,up?247:223,
                     usable || up ? 0xffffffff : 0xff957984,up?0:2*(n-1-2*j));
                 Text(Tricks.Name(card),x,1021,141,48,22,usable?Mint:Muted);
                 Hit(usable?BarMove.Card:BarMove.Preview,x,869,143,354,i);
@@ -41,11 +41,14 @@ namespace SaturdayTrick
             if(over)
             {
                 var c=d.Hand[hotIndex];
-                string reason=d.CardLabel(c);
-                if(c!=Card.Drunk && d.Allowed!=Card.None && d.Allowed!=c) reason=T("本轮禁用");
-                else if(d.Tax>cash && d.Tax>0) reason=T("信用点不足");
+                string reason=d.SlotLabel(hotIndex);
+                if(!Tricks.Passive(c))
+                {
+                    if(d.Allowed!=Card.None && d.Allowed!=c) reason=T("本轮禁用");
+                    else if(d.Tax>cash && d.Tax>0) reason=T("信用点不足");
+                }
                 Text(reason,1465,787,392,41,24,Black);
-                Text(d.DescribeCard(c),1465,888,416,107,30);
+                Text(d.SlotEffect(hotIndex),1465,888,416,107,30);
             }
             else
             {
@@ -71,6 +74,7 @@ namespace SaturdayTrick
                     Rack(state,t);
                     break;
                 case BarBeat.Shuffle:
+                    if (d.Reward>0) Text("+"+d.Reward,178,Blend(399,353,Ease(t)),260,69,44,Gold,true);
                     for(int i=0;i<3;i++)
                     {
                         float spread=Ease((t-.58f)/.42f);
@@ -103,13 +107,13 @@ namespace SaturdayTrick
                 case BarBeat.Payout:
                 case BarBeat.Line:
                     Rack(state);
-                    Panel(T(d.BackRoom?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮入账"));
+                    Panel(T(d.Overkill?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮回顾"));
                     Text(CounterNotes.Describe(d,false,cash,0,state.Saved),960,853,916,145,28);
                     if(film.Beat==BarBeat.Payout)
                     {
                         Delta(1387,d.Guest-film.BeforeGuest,t);
                         Delta(1547,d.Player-film.BeforePlayer,t);
-                        Text("+"+(cash-film.BeforeCash),178,363,260,69,44,Gold,true);
+                        if (d.LastBonus>0) Text("+"+d.LastBonus,178,363,260,69,44,Gold,true);
                         if(d.Phase==Stage.Reveal) DrawRewards(d,t);
                     }
                     break;
@@ -156,13 +160,16 @@ namespace SaturdayTrick
             for(int i=0;i<d.Draws.Count;i++)
             {
                 var card=d.Draws[i];
-                float enter=Ease((t-.12f-i*.082f)/.19f);
-                int x=Blend(316,232+(2*i+1-d.Draws.Count)*(d.Draws.Count>3?54:69),enter);
+                float stagger=Math.Min(.082f,.65f/d.Draws.Count);
+                float enter=Ease((t-.12f-i*stagger)/.19f);
+                int step=Math.Min(69,216/d.Draws.Count);
+                int x=Blend(316,232+(2*i+1-d.Draws.Count)*step,enter);
                 int y=Blend(1250,788,enter);
-                bool compact=d.Draws.Count>3;
-                Art("card"+(int)card,x,y,compact?99:119,compact?175:211,0xffffffff,Blend(18,0,enter));
-                Art("solid",x,y+140,compact?108:138,59,0xee210d1c);
-                Text(Tricks.Name(card),x,y+140,compact?106:134,54,22,White);
+                int width=Math.Min(119,2*step-8);
+                Art("card"+(int)card,x,y,width,width*253/143,card==Card.Liver?Mint:0xffffffff,Blend(18,0,enter));
+                int labelY=y+width*253/286+33;
+                Art("solid",x,labelY,2*step,59,0xee210d1c);
+                Text(Tricks.Name(card),x,labelY,2*step-4,54,22,White);
             }
         }
     }

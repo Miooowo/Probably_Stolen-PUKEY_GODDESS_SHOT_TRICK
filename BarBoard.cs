@@ -55,6 +55,7 @@ namespace SaturdayTrick
                 case "card5": return (915,546,143,253);
                 case "card6": return (1062,546,143,253);
                 case "card7": return (1209,546,143,253);
+                case "card12": // Demon's Liver shares the Stimulant illustration; mint badge marks the passive.
                 case "card8": return (1356,546,143,253);
                 case "card9": return (1503,546,143,253);
                 case "card10": return (1650,546,143,253);
@@ -164,9 +165,18 @@ namespace SaturdayTrick
                 bool focus=picking && hot==BarMove.Pick && hotIndex==i;
                 if(focus) Art("pink",x,636,166,19);
                 Art("cup",x,focus?544:560,focus?116:106,focus?165:151,selected?0xff766074:0xffffffff);
-                if (d.Visible(i))
+                if (d.StrengthKnown(i))
                 {
                     Number(d.StrengthAt(i),x,382,63);
+                    string math=d.CupFormula(i);
+                    if (math.Length>0)
+                    {
+                        Art("box",x,317,178,42);
+                        Text(math,x,317,170,38,23,Gold);
+                    }
+                }
+                if (d.Visible(i))
+                {
                     Art("box",x,450,122,61);
                     var bottle=d.VisibleBottle(i);
                     string name = bottle.Name;
@@ -175,7 +185,7 @@ namespace SaturdayTrick
                         name=name.Insert(bottle.Id==40?2:bottle.Id==60 || bottle.Id==70?4:3,"\n");
                     Text(name,x,450,114,56,21);
                 }
-                else Text("?",x,437,108,66,focus?69:59,focus?Pink:Gold,true);
+                else if (!d.StrengthKnown(i)) Text("?",x,437,108,66,focus?69:59,focus?Pink:Gold,true);
                 if (picking && !selected)
                 {
                     Brush(focus,x,663,119,30);
@@ -195,6 +205,16 @@ namespace SaturdayTrick
             }
         }
 
+        void CardFace(Duel d,int i,int x,int y,int width,int height,uint tint,int angle=0)
+        {
+            Card card=d.Hand[i];
+            Art("card"+(int)card,x,y,width,height,card==Card.Liver ? 0xff93ffdf : tint,angle);
+            if(!Tricks.Passive(card)) return;
+            int by=y+height/4;
+            Art("solid",x,by,width-12,36,0xee160915);
+            Text(d.PassiveBadge(i),x,by,width-14,35,22,card==Card.Liver?Mint:Pink);
+        }
+
         void Hand(BarDuel state,int cash)
         {
             var d=state.Match;
@@ -208,15 +228,15 @@ namespace SaturdayTrick
                 var c=d.Hand[i];
                 int x=960+(2*(i-state.Start)+1-count)*155;
                 bool usable=d.Usable(i,cash);
-                Art("card"+(int)c,x,460,202,357,usable?0xffffffff:0xff998997);
-                string label=d.CardLabel(c);
-                if (!usable && c!=Card.Drunk)
+                CardFace(d,i,x,460,202,357,usable?0xffffffff:0xff998997);
+                string label=d.SlotLabel(i);
+                if (!usable && !Tricks.Passive(c))
                 {
                     if (d.Tax>cash && d.Tax>0) label=Tricks.Name(c)+"  "+T("信用点不足");
                     else if (d.Allowed!=Card.None && d.Allowed!=c) label=Tricks.Name(c)+"  "+T("本轮禁用");
                 }
                 Text(label,x,679,294,57,26,usable?Mint:Muted);
-                Text(d.DescribeCard(c),x,734,292,64,23);
+                Text(d.SlotEffect(i),x,734,292,64,23);
                 if (usable) Hit(BarMove.Card,x,504,298,465,i);
                 if (d.Excess==0) continue;
                 Brush(hot==BarMove.Discard && hotIndex==i,x,809,240,64);
@@ -339,7 +359,7 @@ namespace SaturdayTrick
             {
                 Art(d.Heads?"water":"coin",960,456,312,312);
                 Panel(T("酒诡   手牌")+$"  {d.Hand.Count}/{d.HandLimit}");
-                Text(T(d.Heads?"天堂   水   −3":"地狱   生命之水   +9"),960,848,820,85,52);
+                Text(d.CoinPreview,960,848,820,85,52);
                 Right(T("停！"),BarMove.Stop);
                 return;
             }
@@ -359,7 +379,7 @@ namespace SaturdayTrick
                     Text(F("特殊酒 {0}",d.Specials),741,887,492,58,32);
                     Art("coin",1114,852,153,153);
                     Text("+ "+d.Reward,1270,852,199,92,55,White,true);
-                    Price(T("更改"),d.ChangePrice,cash>=d.ChangePrice,BarMove.Swap);
+                    Price(T("更改"),d.ChangePrice,d.ChangePrice==0 || cash>=d.ChangePrice,BarMove.Swap);
                     Right(T("就是它了"),BarMove.Pour);
                     if (d.Round==1) Text(d.Stakes,960,982,895,55,25,Gold);
                     break;
@@ -377,7 +397,7 @@ namespace SaturdayTrick
                     }
                     break;
                 default:
-                    Panel(T(d.BackRoom?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮入账"));
+                    Panel(T(d.Overkill?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮回顾"));
                     Text(CounterNotes.Describe(d,false,cash,0,state.Saved),960,853,916,145,28);
                     if (d.Phase==Stage.Reveal)
                     {

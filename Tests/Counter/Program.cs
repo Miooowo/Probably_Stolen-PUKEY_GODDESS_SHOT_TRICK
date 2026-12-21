@@ -129,8 +129,10 @@ static partial class Program
         Check(Store.currentClientInstance.displayName==ModEntry.Japanese&&DuelNow.Changes==0,"localization/reset");
         Locale.current="zh-CN";
         Check(DuelNow.Hand.Count==0,"level one starts empty");
-        ((System.Collections.Generic.List<Card>)DuelNow.Hand).Add(Card.Inspect);
+        ((CardHand)DuelNow.Hand).Add(Card.Inspect);
+        int confirmedBalance=10+DuelNow.Reward;
         Choose(0);
+        Check(Store.playerCash==confirmedBalance,"confirmation precedes hand and pause");
         UI.HasPausedConversation=true; Tick(4f);CounterView.pick(1);
         Check(!CounterView.clickable && DuelNow.Phase==Stage.Cups,"paused click");
         UI.HasPausedConversation=false;Tick();
@@ -155,7 +157,7 @@ static partial class Program
             else if(DuelNow.Phase==Stage.Win)SayBye();
             else AdvanceReveal();
         }
-        Check(Store.playerCash==10&&ModHelper.ends==0&&CounterView.endings==0&&ModHelper.files.Count==0,"demo");
+        Check(Store.playerCash==confirmedBalance&&ModHelper.ends==0&&CounterView.endings==0&&ModHelper.files.Count==0,"demo");
         Check(EmporiumEntry.Instance.items.Count==0,"no practice cassette");
         TestStore();
         TestBarStory(e);
@@ -179,13 +181,19 @@ static partial class Program
             Choose(1);Choose(1);
             while(CounterView.pick!=null){
                 Propose(true);
-                Choose(0);Choose(i%3,i%2==0);
+                int beforePour=Store.playerCash, prize=d.Reward;
+                Choose(0);
+                Check(d.Phase==Stage.Cups && Store.playerCash==beforePour+prize &&
+                    CounterView.receipt.Contains("+"+prize),"counter credits challenge when confirming bottles");
+                Choose(i%3,i%2==0);
+                Check(Store.playerCash==beforePour+prize+d.LastBonus,"only victory bonuses on drinking");
                 Check(Store.playerCash==50+d.Net && d.Net==ModHelper.earned-ModHelper.paid,"cash");
                 Check(CounterView.receipt.Contains(Loc.T("信用点"))&&CounterView.receipt.Contains("+"+d.Reward),"reward");
                 if(d.Phase==Stage.Win||d.Phase==Stage.Perdition){
                     Check(CounterView.receipt.Contains(Loc.T("\n经验仅保存在本局")) == ModHelper.failWrite,"XP receipt");
                     Check(Store.data[ModEntry.Id+"duel.xp."+d.Rules.Mode]==d.XP,"stored XP");
-                    if(d.LastBonus>0)Check(CounterView.receipt.Contains("+"+d.LastBonus),"bonus receipt");
+                    if(d.LastBonus>0)Check(CounterView.receipt.Contains("+"+d.LastBonus) &&
+                        CounterView.receipt.Contains("+"+d.WinBonus),"total and bonus receipt");
                 }
                 switch(d.Phase){
                     case Stage.Win:

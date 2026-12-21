@@ -5,15 +5,82 @@ using SaturdayTrick;
 
 static partial class Program
 {
+    static void TestCupMultipliers()
+    {
+        foreach(bool water in new[]{true,false})
+        {
+            var d=new Duel(new RouteRandom(),20,new Progression("normal"),0,6);
+            PrepareTriple(d,-1);
+            typeof(Duel).GetProperty("Player").SetValue(d,22);
+            typeof(Duel).GetProperty("PlayerLimit").SetValue(d,80);
+            d.Powers.Rank[4]=2;
+            d.Powers.Rank[0]=1;
+            var hand=(CardHand)d.Hand;
+            hand.Add(Card.Bless);
+            hand.Add(Card.Heaven);
+            var board=new BarBoard();
+            var state=new BarDuel(d);
+            bool Choose(BarMove move,int slot=-1) => state.Choose(move,slot,0,out _);
+            Check(Choose(BarMove.Pour) && Choose(BarMove.Card,0) && Choose(BarMove.Pick,1) &&
+                !d.Visible(1) && d.StrengthAt(1)==45 &&
+                d.StrengthAt(0)==0 && !d.StrengthKnown(2),"blessing shows only target strength");
+            board.Draw(state,0);
+            Check(board.Parts.Any(p=>p.X==960 && p.Text=="5 ×3 ×3 = 45"),"blessed glass formula before choosing");
+            Check(board.Parts.Any(p=>p.Text==d.Notice && p.Text.Contains("×3") && p.Text.LastIndexOf("×3")>p.Text.IndexOf("×3")),
+                "global and local multipliers labelled separately");
+            Check(Choose(BarMove.Card,0) && Choose(BarMove.Pick,0),"coin on left glass");
+            d.Heads=water;
+            int value=water?-9:27;
+            board.Draw(state,0);
+            Check(board.Parts.Any(p=>p.Text==d.CoinPreview && p.Text.EndsWith("×3 = "+value)) &&
+                Choose(BarMove.Stop) && d.StrengthAt(0)==value && d.StrengthAt(1)==45,"only global multiplier on coin");
+            board.Draw(state,0);
+            Check(board.Parts.Any(p=>p.X==774 && p.Text==(water?"-3 ×3 = -9":"9 ×3 = 27")) &&
+                board.Parts.Any(p=>p.X==960 && p.Text=="5 ×3 ×3 = 45") && Choose(BarMove.Pick,0) &&
+                d.Player==22+value && d.StrengthAt(1)==45 && d.StrengthAt(2)==15 && d.Guest==65,
+                "display agrees with actual gain, adjacent glasses unaffected");
+        }
+        Console.WriteLine("PASS bar cup math: left -9 or 27, middle 45, right 15, hidden identities.");
+    }
+
+    static void TestPassiveHand()
+    {
+        var d=new Duel(new RouteRandom(),20,new Progression("normal"),0,6);
+        var board=new BarBoard();
+        var state=new BarDuel(d);
+        board.Draw(state,-1);
+        Check(board.Parts.Any(p=>p.Action==BarMove.Swap) && state.Choose(BarMove.Swap,-1,-1,out int price) &&
+            price==0 && !state.Choose(BarMove.Swap,-1,-1,out _),"free even with negative balance, second swap blocked");
+        Check(d.GiveDebugCard(Card.Liver) && d.GiveDebugCard(Card.Drunk) &&
+            state.Choose(BarMove.Pour,-1,0,out _),"start with passives");
+        foreach(int slot in new[]{0,1})
+        {
+            board.Draw(state,0,null,BarMove.Preview,slot);
+            Check(board.Parts.Any(p=>p.Action==BarMove.Preview && p.Index==slot) &&
+                board.Parts.Any(p=>p.Text==d.SlotLabel(slot)) && board.Parts.Any(p=>p.Text==d.SlotEffect(slot)) &&
+                board.Parts.Any(p=>p.Text==d.PassiveBadge(slot) && p.Text.Contains("2")) &&
+                !state.Choose(BarMove.Card,slot,0,out _),"preview only, badge and timer "+slot);
+        }
+        Check(state.Choose(BarMove.Pick,0,0,out _) && d.Player==5 && d.Excess==1 &&
+            state.Choose(BarMove.Hand,-1,0,out _),"passives cancel and remain for overflow");
+        board.Draw(state,0);
+        Check(board.Parts.Any(p=>p.Text==d.PassiveBadge(0) && p.Text.Contains("1")) &&
+            state.Choose(BarMove.Discard,0,0,out int paid) && paid==20 &&
+            !state.Choose(BarMove.Discard,0,0,out _) && ((CardHand)d.Hand).PerCup==1,
+            "discard preview, immediate effect removal, no second payout");
+    }
+
     static void TestBarPlayback()
     {
+        TestCupMultipliers();
+        TestPassiveHand();
         var board=new BarBoard();
         var rules=new Progression("normal");
         int stops=0, paid=0, terminal=0, advances=0;
         for(int seed=0;seed<60;seed++)
         {
             UnityEngine.Localization.Locale.current=new[]{"zh-CN","zh-Hant","en"}[seed%3];
-            var d=new Duel(new Random(seed),20,120,rules,0,seed%9);
+            var d=new Duel(new Random(seed),20,rules,0,seed%9);
             var t=new BarDuel(d);
             int cash=300;
             var film=new BarPlayback(t,(move,i)=>{
@@ -54,14 +121,18 @@ static partial class Program
             Check(d.Sip(),"before opening");
             Press(BarMove.Swap);
             Wait();
-            var hand=(List<Card>)d.Hand;
+            var hand=(CardHand)d.Hand;
             hand.Add(Card.Inspect);
             hand.Add(Card.Cool);
             int guard=0;
             while(d.Phase==Stage.Bottles && ++guard<100)
             {
                 int round=d.Round;
+                int beforePour=cash;
                 Press(BarMove.Pour);
+                board.Draw(t,cash,film);
+                Check(cash==beforePour+d.Reward && !film.Press(BarMove.Pour,-1,cash) &&
+                    (d.Reward==0 || board.Parts.Any(p=>p.Text=="+"+d.Reward)), "pay and show prize on confirm, skip cannot repay");
                 Wait();
                 Check(d.Phase==Stage.Cups && d.Round==round,"stop at cups");
                 if(round==1)

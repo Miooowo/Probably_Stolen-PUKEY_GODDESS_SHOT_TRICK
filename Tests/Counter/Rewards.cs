@@ -68,9 +68,9 @@ static partial class Program
         TestPreview(room);
         TestFilm(room);
         TestSequence(room);
-        var d=new Duel(new Roller(99),20,120,new Progression("normal"),0,6);
+        var d=new Duel(new Roller(99),20,new Progression("normal"),0,6);
         typeof(Duel).GetProperty("Guest").SetValue(d,d.GuestLimit+5);
-        d.Lock();d.Drink(0,out _);
+        d.Lock(out _);d.Drink(0,out _);
         Check(d.BackRoom && d.Guest-d.GuestLimit==10,"back room");
         PlayerStore.Instance=new PlayerStore();
         SoulStore.Write("wins",6);
@@ -127,7 +127,7 @@ static partial class Program
         SoulStore.Write("candles",3);
         for(int i=0;i<4;i++)
         {
-            var loss=new Duel(new Random(i),20,120,new Progression("normal"),new Progression("normal").Threshold(10),0,SoulStore.Load());
+            var loss=new Duel(new Random(i),20,new Progression("normal"),new Progression("normal").Threshold(10),0,SoulStore.Load());
             SoulStore.RestoreCandles(loss);
             typeof(Duel).GetProperty("Phase").SetValue(loss,Stage.Perdition);
             loss.Practice=true;
@@ -198,6 +198,8 @@ static partial class Program
         Choose(0);Choose(1,true);
         Check(d.Guest==76 && d.BackRoom && d.Player==15 && SoulStore.Wins==7 && room.available(),"formal overkill");
         Check(d.Powers.Income==2 && SoulStore.Load().Income==1,"consumed once on pour");
+        Check(d.WinBonus==1092 && d.OverkillBonus==300 && CounterView.receipt.Contains("+1092") &&
+            CounterView.receipt.Contains("+300"),"triple and miser stack once on both win components");
         UI.ContinueConversation();Tick();
         Check(UI.currentDialog.plainText.Contains("后屋") && UI.currentDialog.choices.Count==1,"room invitation");
         Choose(0);End();
@@ -209,10 +211,10 @@ static partial class Program
         d=DuelNow;
         Check(d.Player==0 && d.Guest==0 && d.GuestLimit==72 && d.ChangePrice==0 && !room.available(),"following Saturday");
         typeof(Duel).GetProperty("Player").SetValue(d,2);
-        var hand=(System.Collections.Generic.List<Card>)d.Hand;
+        var hand=(CardHand)d.Hand;
         hand.Clear();
         d.Powers.Rank[Souls.Silver]=d.Powers.Rank[Souls.Gold]=1;
-        hand.AddRange(new[]{Card.Inspect,Card.Cool,Card.Heaven,Card.Pair});
+        foreach(var c in new[]{Card.Inspect,Card.Cool,Card.Heaven,Card.Pair})hand.Add(c);
         Choose(0);Choose(3);Check(UI.currentDialog.choices.Count==5,"page one");
         Choose(3);Check(d.HandPage==3 && UI.currentDialog.choices.Count==3,"page two");
         Choose(1);Check(d.HandPage==0,"return to first page");
