@@ -33,7 +33,7 @@ namespace SaturdayTrick
 
         internal bool Press(BarMove move,int slot,int cash)
         {
-            if (Busy || move==BarMove.Preview) return false;
+            if (Busy || move==BarMove.Preview || move==BarMove.BottleInfo) return false;
             var d=table.Match;
             BeforeCash=cash;
             BeforeGuest=d.Guest;
@@ -83,7 +83,7 @@ namespace SaturdayTrick
                 Begin(BarBeat.Payout,1.65f+.22f*d.Draws.Count);
                 return;
             }
-            if (finished==BarBeat.Payout && d.Phase==Stage.Reveal)
+            if (finished==BarBeat.Payout && (d.Phase==Stage.Reveal || d.Phase==Stage.Tie))
                 Press(d.Excess>0 ? BarMove.Hand : BarMove.Next,-1,cash);
             else if (finished==BarBeat.Discard && d.Phase==Stage.Reveal && d.Excess==0)
                 Press(BarMove.Next,-1,cash);

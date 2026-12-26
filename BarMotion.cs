@@ -107,7 +107,7 @@ namespace SaturdayTrick
                 case BarBeat.Payout:
                 case BarBeat.Line:
                     Rack(state);
-                    Panel(T(d.Overkill?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮回顾"));
+                    Panel(T(d.Phase==Stage.Tie?"平局 · 免费重赛":d.Overkill?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮回顾"));
                     Text(CounterNotes.Describe(d,false,cash,0,state.Saved),960,853,916,145,28);
                     if(film.Beat==BarBeat.Payout)
                     {
@@ -167,9 +167,10 @@ namespace SaturdayTrick
                 int y=Blend(1250,788,enter);
                 int width=Math.Min(119,2*step-8);
                 Art("card"+(int)card,x,y,width,width*253/143,card==Card.Liver?Mint:0xffffffff,Blend(18,0,enter));
-                int labelY=y+width*253/286+33;
-                Art("solid",x,labelY,2*step,59,0xee210d1c);
-                Text(Tricks.Name(card),x,labelY,2*step-4,54,22,White);
+                int labelY=y+width*253/286+48;
+                Art("solid",x,labelY,2*step,90,0xee210d1c);
+                Text(Tricks.Name(card),x,labelY-22,2*step-4,40,22,White);
+                Text(d.DrawSource(i),x,labelY+20,2*step-4,46,19,Gold);
             }
         }
     }

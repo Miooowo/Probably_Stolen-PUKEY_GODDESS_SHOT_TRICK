@@ -143,7 +143,7 @@ namespace SaturdayTrick
                     view.Panel.SetActive(false);
                     return true;
                 }
-                if (move == BarMove.Return && (table.FreeToLeave || (d.Phase == Stage.Win && !table.MoreLines)))
+                if (move == BarMove.Return && (table.FreeToLeave || d.Loss==LossState.SafeReturn || (d.Phase == Stage.Win && !table.MoreLines)))
                 {
                     playedFrame = Time.frameCount;
                     ModHelper.ReturnFromAfterhour();
@@ -158,7 +158,7 @@ namespace SaturdayTrick
                         ModHelper.ReturnFromAfterhour();
                         return true;
                     }
-                    if ((move==BarMove.Stay && (d.Loss==LossState.NoCandle || d.Loss==LossState.Tie || d.Loss==LossState.Frozen)) ||
+                    if ((move==BarMove.Stay && (d.Loss==LossState.NoCandle || d.Loss==LossState.Frozen)) ||
                         (move==BarMove.Ice && d.Loss==LossState.Frozen))
                     {
                         playedFrame=Time.frameCount;
@@ -176,11 +176,12 @@ namespace SaturdayTrick
             if (!table.Choose(move,slot,PlayerStore.Instance.playerCash,out int delta)) return false;
             playedFrame = Time.frameCount;
             if (delta != 0) ModHelper.AddCredit(delta,playSound:false);
-            if (move == BarMove.Pour && d.Round == 1) SoulStore.Commit();
+            if (move == BarMove.Pour && d.Round == 1 && d.Rematches==0) SoulStore.Commit();
             if (move == BarMove.Pour || move == BarMove.Swap) TableController.Cue("bottles");
             if (move == BarMove.Pick && d.Phase != Stage.Cups)
             {
-                if (d.Phase == Stage.Win || d.Phase == Stage.Perdition)
+                ModEntry.RecordDrink(d);
+                if (d.Finished)
                     table.Saved = ModEntry.Settle(d,bar:true);
                 TableController.Cue(d.Phase == Stage.Win ? "soul" :
                     d.Phase == Stage.Perdition ? "lastglass" : "toast");
@@ -191,7 +192,7 @@ namespace SaturdayTrick
         internal static bool Act(BarAction action)
         {
             if (!Ready() || !Visit.Apply(action, Time.frameCount)) return false;
-            if (action == BarAction.Sip) TableController.Cue("toast");
+            if (action == BarAction.Sip) { ModEntry.RecordDrink(Visit.Match); TableController.Cue("toast"); }
             if (action == BarAction.Challenge) TableController.Cue("bottles");
             return true;
         }

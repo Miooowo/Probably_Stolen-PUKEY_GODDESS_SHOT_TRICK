@@ -12,7 +12,7 @@ namespace SaturdayTrick
     {
         readonly RectTransform root;
         readonly List<RectTransform> cards = new List<RectTransform>();
-        int round = -1;
+        int round = -1, rematches = -1;
         float elapsed;
         internal CardFlight(RectTransform parent, bool bar)
         {
@@ -28,16 +28,17 @@ namespace SaturdayTrick
             bool show = !hidden && d != null && d.Phase == Stage.Reveal && d.Draws.Count > 0;
             if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
             if (!show) return;
-            if (round != d.Round)
+            if (round != d.Round || rematches!=d.Rematches)
             {
                 round=d.Round;
+                rematches=d.Rematches;
                 elapsed=0;
                 foreach(var old in cards) UnityEngine.Object.Destroy(old.gameObject);
                 cards.Clear();
                 for(int i=0;i<d.Draws.Count;i++)
                 {
                     var c=d.Draws[i];
-                    var tile = Child(root,"Reward",0,0,164,304);
+                    var tile = Child(root,"Reward",0,0,164,338);
                     cards.Add(tile);
                     Afterglow.Paint(tile,Texture2D.whiteTexture,new Color32(32,12,31,232),false);
                     var sheet=HellBar.Sheet;
@@ -45,12 +46,13 @@ namespace SaturdayTrick
                     {
                         var tex=sheet.texture;
                         var r=BarBoard.Tile("card"+(int)c);
-                        var face=Afterglow.Paint(Child(tile,"Face",0,22,130,230),tex,
+                        var face=Afterglow.Paint(Child(tile,"Face",0,44,130,230),tex,
                             c==Card.Liver ? new Color32(147,255,223,255) : Color.white,false);
                         face.uvRect=new Rect((float)r.x/tex.width,1f-(float)(r.y+r.h)/tex.height,
                             (float)r.w/tex.width,(float)r.h/tex.height);
                     }
-                    Afterglow.Label(tile,"Name",0,-119,154,54,24,new Color32(255,215,154,255)).text=Tricks.Name(c);
+                    Afterglow.Label(tile,"Name",0,-94,154,42,23,new Color32(255,215,154,255)).text=Tricks.Name(c);
+                    Afterglow.Label(tile,"Source",0,-139,154,46,19,Color.white).text=d.DrawSource(i);
                 }
             }
             elapsed+=dt;

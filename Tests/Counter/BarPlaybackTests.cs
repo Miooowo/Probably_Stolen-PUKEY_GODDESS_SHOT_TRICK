@@ -127,7 +127,7 @@ static partial class Program
             int guard=0;
             while(d.Phase==Stage.Bottles && ++guard<100)
             {
-                int round=d.Round;
+                int round=d.Round, matches=d.Rematches;
                 int beforePour=cash;
                 Press(BarMove.Pour);
                 board.Draw(t,cash,film);
@@ -135,7 +135,7 @@ static partial class Program
                     (d.Reward==0 || board.Parts.Any(p=>p.Text=="+"+d.Reward)), "pay and show prize on confirm, skip cannot repay");
                 Wait();
                 Check(d.Phase==Stage.Cups && d.Round==round,"stop at cups");
-                if(round==1)
+                if(round==1 && matches==0)
                 {
                     board.Draw(t,cash);
                     if(seed==0) TestCupPreview(t);
@@ -166,6 +166,11 @@ static partial class Program
                     Wait();
                     Check(cash==old+20,"exactly one paid discard");
                     paid++;
+                }
+                if(d.Rematches!=matches)
+                {
+                    Check(d.Rematches==matches+1 && d.Round==1 && d.Phase==Stage.Bottles,"automatic restart on tie");
+                    continue;
                 }
                 if(d.Phase==Stage.Rule)
                 {

@@ -137,6 +137,10 @@ namespace SaturdayTrick
             panel.gameObject.AddComponent<StoreUI>();
             panel.gameObject.AddComponent<CounterSurface>();
             Paint(Child(panel,"Rose stroke",0,44,352,29),brush,new Color32(255,28,137,255));
+            preview=Child(panel,"Gift",0,125,608,88);
+            Paint(preview,paper,Color.white);
+            gift=Type(preview,"Source",0,0,564,76,21,Chalk,true);
+            preview.gameObject.SetActive(false);
             title = Type(panel,"Title",0,44,298,31,21,Ink);
             title.fontStyle = FontStyles.Bold;
             body = Type(panel,"Rule",0,-18,548,86,21,Chalk,true);
@@ -166,7 +170,7 @@ namespace SaturdayTrick
             hint.lineSpacing = 18;
             hint.enableWordWrapping = true;
             hint.text = Loc.T("从 3 只酒杯中选择你的命运吧。灌醉恶魔，让她吐出灵魂就算你赢；你吐了就算输。\n") +
-                Loc.T("为了你的灵魂，来为这一杯下注吧！");
+                Loc.T("两人同时醉倒，免费重赛。");
             var button = Child(intro,"OK",0,-209,350,54);
             var face = Paint(button,brush,Chalk);
             face.raycastTarget = true;
@@ -183,8 +187,21 @@ namespace SaturdayTrick
             veil.gameObject.SetActive(false);
         }
 
+        private RectTransform preview;
+        private TMPro.TextMeshProUGUI gift;
+        private int previewSlot=-1;
+        internal void Preview(Duel d,int slot)
+        {
+            if(preview==null || previewSlot==slot)return;
+            previewSlot=slot;
+            string info=d.GiftPreview(slot);
+            gift.text=info;
+            preview.gameObject.SetActive(info.Length>0);
+        }
+
         internal void Present(Duel d, bool tutorial, bool hand)
         {
+            Preview(d,-1);
             present = d.Phase != Stage.Left;
             showIntro = tutorial;
             coin = d.CoinPending ? d : null;
@@ -222,7 +239,7 @@ namespace SaturdayTrick
             {
                 bool choosing = d.Phase == Stage.Cups;
                 bool reveal = !choosing && d.Phase != Stage.Bottles;
-                title.text = d.BackRoom ? Loc.T("超醉   今夜可前往梵的房门") :
+                title.text = d.Phase==Stage.Tie ? Loc.T("平局 · 免费重赛") : d.BackRoom ? Loc.T("超醉   今夜可前往梵的房门") :
                     d.Overkill?Loc.T("超醉胜利  ·  Overkill"):d.Phase==Stage.Win && !d.Practice?Loc.T("胜利"):reveal ? Loc.T("挑战结算") : Loc.T("挑战加成");
                 for (int i=0;i<3;i++)
                 {

@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using SaturdayTrick;
 
-public static class HealthData
+public class HealthData
 {
+    public static bool IsAlcoholAddicted()=>PlayerStore.Instance.startingPerks.Contains("alcohol_addiction");
+    public int daysSinceAlcoholConsumption=3, drinks;
+    public void ConsumeAlcohol(int level){drinks++;daysSinceAlcoholConsumption=-level;}
     public static int luck,reads;
     public static int GetLuck(){reads++;return luck;}
 }

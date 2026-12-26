@@ -127,14 +127,14 @@ namespace SaturdayTrick
             }, enabled);
         }
 
-        private Dialogue Bottles(string intro)
+        private Dialogue Bottles(string intro, Dialogue existing=null)
         {
-            var ask = Line(Client.displayName, intro);
+            var ask = existing ?? Line(Client.displayName, intro);
             Choice(ask, duel.Round == 1 ? Loc.T("好，陪你喝一杯。") : Loc.T("倒上吧。"), () =>
             {
                 if (!duel.Lock(out int prize)) throw new InvalidOperationException(Loc.T("重复倒酒"));
                 Apply(prize);
-                if (!practice && duel.Round==1) SoulStore.Commit();
+                if (!practice && duel.Round==1 && duel.Rematches==0) SoulStore.Commit();
                 Cue("bottles");
                 return Cups(voice.Pour(duel));
             });
@@ -148,7 +148,7 @@ namespace SaturdayTrick
                 Cue("bottles");
                 return Bottles(voice.Swap(duel, previous));
             }, () => fee == 0 || Cash >= fee);
-            if (duel.Round == 1) Choice(ask, Loc.T("今天不喝。"), Leave);
+            if (duel.Round == 1 && duel.Rematches==0) Choice(ask, Loc.T("今天不喝。"), Leave);
             if (duel.Hand.Count != 0)
                 Choice(ask, Loc.F("查看手牌（{0}）",duel.Hand.Count), () => {duel.HandPage=0;return Hand();});
             return ask;
@@ -243,9 +243,25 @@ namespace SaturdayTrick
             Apply(delta);
             lastDrink = 0;
             Cue(duel.Phase == Stage.Perdition ? "lastglass" : duel.Phase == Stage.Win ? "soul" : "toast");
-            if (duel.Phase == Stage.Win || duel.Phase == Stage.Perdition)
+            ModEntry.RecordDrink(duel);
+            if (duel.Finished)
                 saved = practice || ModEntry.Settle(duel);
             string spoken = voice.React(duel,practice);
+            if (duel.Phase==Stage.Tie)
+            {
+                var tie=Line(Client.displayName,spoken);
+                var next=Line(Client.displayName,Loc.T("这局算平手，再来！"));
+                tie.SetNextDialogue(next);
+                next.SetStartAction(()=>{
+                    if(closed || page!=tie || !duel.Rematch())return;
+                    inTransit=null;
+                    absent=0;
+                    Client.mainDialogue=page=Bottles(null,next);
+                    Refresh();
+                    Cue("bottles");
+                });
+                return tie;
+            }
             if (duel.Phase == Stage.Perdition) return Loss(spoken);
             if (duel.Phase == Stage.Win) return Farewell(spoken);
             return Reveal(spoken);
@@ -293,6 +309,11 @@ namespace SaturdayTrick
         private Dialogue Loss(string spoken)
         {
             if(practice)return Last(spoken);
+            if(duel.Loss==LossState.SafeReturn)
+            {
+                escaped=true;
+                return Last(duel.LossReason);
+            }
             if(duel.CanExitRestroom) return Restroom();
             if(duel.Loss!=LossState.Frozen) return Last(spoken+"\n"+duel.LossReason);
             var end=Line(Client.displayName,spoken+"\n"+duel.LossReason);
@@ -396,6 +417,11 @@ namespace SaturdayTrick
                 view.Tick(pause || other, !pause && CanPick(ui), Time.unscaledDeltaTime);
                 if (pause) return;
                 lastDrink += Time.unscaledDeltaTime;
+                if (duel.Phase==Stage.Tie && ui.currentDialog==page && lastDrink>=2.6f)
+                {
+                    ui.ContinueConversation();
+                    return;
+                }
                 if (finishedLine && lastDrink >= 1.25f) { Finish(); return; }
                 if (ui.currentDialog == page || (ui.currentDialog != null && ui.currentDialog != inTransit))
                     return;

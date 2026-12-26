@@ -135,13 +135,14 @@ partial class Program
         Check(mild.Lock(out _)&&mild.Drink(1,out value)&&value==0&&mild.Guest==0&&mild.Player==0&&mild.PendingXP==3,"water");
         var tie=Make(new Fixed(99),"challenge",30);
         for(int i=1;i<=3;i++){
-            Check(tie.Lock(out value)&&value==30&&tie.Drink(2,out value)&&value==0,"all strong");
+            Check(tie.Lock(out value)&&value==30&&tie.Drink(2,out value)&&value==(i==3?60:0),"all strong");
             if(i<3){TrimHand(tie);tie.Next();}
         }
-        Check(tie.Phase==Stage.Perdition&&tie.Wins==0&&tie.LastBonus==0&&tie.Net==90&&tie.PlayerLimit==15&&tie.LevelUp,"simultaneous");
+        Check(tie.Phase==Stage.Tie&&tie.Wins==0&&tie.LastBonus==60&&tie.Net==150&&tie.PlayerLimit==15&&tie.LevelUp,"simultaneous");
         Check(!tie.Next()&&!tie.Leave()&&tie.XP==45,"terminal");
-        Check(FemmeLines.Together.Contains(chatter.React(tie,false)),"tie mood");
-        Check(FemmeLines.DemoLoss.Contains(chatter.React(tie,true)),"demo ending");
+        Check(chatter.React(tie,false).Contains("再来") && tie.Rematch() && !tie.Rematch() &&
+            tie.Round==1 && tie.Player==0 && tie.Guest==0 && tie.Net==150 && tie.XP==45 &&
+            tie.PlayerLimit==16 && !tie.Leave(),"single rematch, keep XP and balance");
         CheckMechanics();
         CheckSouls();
         var upgrade=Make(new Fixed(99),"cozy",26);
@@ -186,10 +187,15 @@ partial class Program
                 Check(balance==d.Net+20&&!d.Drink(0,out value)&&value==0,"idempotent");
                 Check(d.Round<=200&&d.ChangePrice==(d.Changes==0?0:20*d.Factor),"round cap");
                 string said=chatter.React(d,false);spoken.Add(said);
+                if(d.Phase==Stage.Tie){
+                    ties++;
+                    Check(d.Draws.Count==0 && d.Guest>=d.GuestLimit && d.Player>=d.PlayerLimit &&
+                        d.LastBonus==(d.Player+d.Guest)*2*d.Factor && d.Rematch() && d.Net+20==balance,"tie with free rematch");
+                    continue;
+                }
                 if(d.Phase==Stage.Perdition){
                     loss++;
-                    if(d.Guest>=d.GuestLimit) {ties++; Check(FemmeLines.Together.Contains(said),"tie");}
-                    else Check(FemmeLines.Yours.Contains(said),"solo");
+                    Check(FemmeLines.Yours.Contains(said),"solo");
                     break;
                 }
                 if(d.Phase==Stage.Win){
@@ -204,6 +210,6 @@ partial class Program
             }
         }
         Check(win>0&&loss>0&&ties>0,"all results reached");
-        Console.WriteLine($"PASS {checks} assertions | 10000 visits | {win} guest defeats, {loss} losses including {ties} simultaneous | {pools} pools {lines} written entries; {spoken.Count} distinct lines exercised in the simulation.");
+        Console.WriteLine($"PASS {checks} assertions | 10000 visits | {win} guest defeats, {loss} losses, {ties} free rematches | {pools} pools {lines} written entries; {spoken.Count} distinct lines exercised in the simulation.");
     }
 }

@@ -69,10 +69,10 @@ static partial class Program
         Check(!PlayBar(BarMove.Follow) && PlayBar(BarMove.Pour) && Store.playerCash==initial+90 &&
             !PlayBar(BarMove.Pour) && Store.playerCash==initial+90, "pay challenge exactly once before picking");
         Check(PlayBar(BarMove.Pick,1), "stage final drink");
-        int bonus=tie?0:3*(2*(15+d.GuestLimit+excess)+(excess>=10?5*excess:0));
-        Check(d.Guest==d.GuestLimit+excess && d.Phase==(tie?Stage.Perdition:Stage.Win) &&
+        int bonus=3*(2*(d.Player+d.GuestLimit+excess)+(!tie && excess>=10?5*excess:0));
+        Check(d.Guest==d.GuestLimit+excess && d.Phase==(tie?Stage.Tie:Stage.Win) &&
               d.Reward==90 && d.LastBonus==bonus && Store.playerCash==initial+90+bonus &&
-              SoulStore.Wins==wins+(tie?0:1),"final drink pays once, tie loses");
+              SoulStore.Wins==wins+(tie?0:1),"final drink pays once, tie pays base only");
         Check(!HellBar.Play(BarMove.Follow) && !PlayBar(BarMove.Pick,2) && Store.playerCash==initial+90+bonus,
             "no click-through to room or double credit");
         return d;
@@ -143,6 +143,8 @@ static partial class Program
         try
         {
             Locale.current="zh-CN";
+            Fresh(0);
+            TestBalanceRoutes(Fresh);
             Fresh(0);
             Check(ModHelper.cards.Count==0,"F9 card list hidden at shop");
             var debug=OpenBar(1);
@@ -323,6 +325,14 @@ static partial class Program
                     "no win rewards or escape on a tie");
                 Check(!PlayBar(BarMove.InspectMirror) && !PlayBar(BarMove.Bargain) && !PlayBar(BarMove.Escape) &&
                     d.Candles==1,"tie or curse cap cannot spend a candle");
+                int credited=Store.playerCash;
+                Check(!PlayBar(move) && PlayBar(BarMove.Next) && d.Rematches==1 && d.Phase==Stage.Bottles &&
+                    d.Player==0 && d.Guest==0 && d.Active==null && d.Candles==1 && !PlayBar(BarMove.Return) &&
+                    Store.playerCash==credited && Store.lastAfterhourOutingDay==14,"same outing tie rematch, even at curse III");
+                if(!ice){d.CandlesSpent=1; SoulStore.Write("candlesSpent",1);}
+                PrepareTriple(d,-1,true);
+                Check(PlayBar(BarMove.Pour) && PlayBar(BarMove.Pick,1) && d.Phase==Stage.Perdition &&
+                    d.Loss==(ice?LossState.Frozen:LossState.NoCandle),"solo defeat after rematch");
                 Check(ice?!PlayBar(BarMove.Bargain):!PlayBar(BarMove.Ice),"loss choices honor curse rank");
                 ModHelper.declineEnding=true;
                 Check(!PlayBar(move) && HellBar.Visit!=null && ModHelper.ends==0,"declined ending can be retried");

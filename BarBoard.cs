@@ -160,6 +160,7 @@ namespace SaturdayTrick
                     int rise=Blend(160,0,Ease(arrival*1.25f-i*.12f));
                     Parts.Add(new Part{Bottle=b.Id, X=x,Y=638-height/2-rise,W=128,H=height,Tint=0xffffffff});
                     Number(d.StrengthAt(i),x,293-rise,86);
+                    if(b.Gift!=Card.None) Hit(BarMove.BottleInfo,x,638-height/2,122,height,i);
                     continue;
                 }
                 bool focus=picking && hot==BarMove.Pick && hotIndex==i;
@@ -333,7 +334,7 @@ namespace SaturdayTrick
                 Art("solid",960,540,1920,1080,0xaa0e0712);
                 Art("box",960,492,1310,514);
                 Text(T("挑战加成"),960,315,1100,72,49,Pink);
-                Text(T("确认后，三杯酒会打乱顺序。每轮选一杯，梵会从剩下的酒中选。\n谁先达到醉酒上限谁输。两人同时醉倒，算你输。"),960,474,1210,156,32);
+                Text(T("确认后，三杯酒会打乱顺序。每轮选一杯，梵会从剩下的酒中选。\n谁先达到醉酒上限谁输。两人同时醉倒，免费重赛。"),960,474,1210,156,32);
                 Text(d.Active?.Effect ?? d.ProgressText,960,633,1180,90,30,Gold);
                 Button(T("确定"),960,837,380,BarMove.Close);
                 return;
@@ -374,6 +375,11 @@ namespace SaturdayTrick
             switch (d.Phase)
             {
                 case Stage.Bottles:
+                    if(hot==BarMove.BottleInfo && d.GiftPreview(hotIndex).Length>0)
+                    {
+                        Art("box",960,207,790,103);
+                        Text(d.GiftPreview(hotIndex),960,207,748,91,28,Gold);
+                    }
                     Panel(T("挑战加成"));
                     Text(F("基础点数 {0}      同类 × {1}",d.Points,d.Multiplier),742,821,492,65,33);
                     Text(F("特殊酒 {0}",d.Specials),741,887,492,58,32);
@@ -397,7 +403,7 @@ namespace SaturdayTrick
                     }
                     break;
                 default:
-                    Panel(T(d.Overkill?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮回顾"));
+                    Panel(T(d.Phase==Stage.Tie?"平局 · 免费重赛":d.Overkill?"超醉胜利  ·  Overkill":d.Phase==Stage.Win?"胜利":d.Phase==Stage.Perdition?"你醉倒了":"本轮回顾"));
                     Text(CounterNotes.Describe(d,false,cash,0,state.Saved),960,853,916,145,28);
                     if (d.Phase==Stage.Reveal)
                     {
@@ -416,6 +422,11 @@ namespace SaturdayTrick
                     }
                     if (d.Phase==Stage.Perdition)
                     {
+                        if(d.Loss==LossState.SafeReturn)
+                        {
+                            Right(T("返回当铺"),BarMove.Return);
+                            break;
+                        }
                         bool frozen=d.Loss==LossState.Frozen;
                         Text(d.LossReason,960,170,1030,63,33,Gold);
                         Button(T("留下来（永劫沉沦，结束本局）"),frozen?627:960,1005,590,BarMove.Stay);

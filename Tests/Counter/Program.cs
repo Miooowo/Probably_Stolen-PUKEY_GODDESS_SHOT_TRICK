@@ -5,7 +5,7 @@ using SaturdayTrick;
 using UnityEngine.Localization;
 static partial class Program
 {
-    static int checks, wins, losses, proposals, changed;
+    static int checks, wins, losses, proposals, changed, rematches;
     static PlayerStore Store => PlayerStore.Instance;
     static DialogUIManager UI => DialogUIManager.Instance;
     static Duel DuelNow => CounterView.model;
@@ -154,6 +154,7 @@ static partial class Program
             Propose(false);
             Choose(0);Choose(1,true);
             if(DuelNow.Phase==Stage.Perdition)End();
+            else if(DuelNow.Phase==Stage.Tie)Tick(3);
             else if(DuelNow.Phase==Stage.Win)SayBye();
             else AdvanceReveal();
         }
@@ -178,6 +179,8 @@ static partial class Program
             Queue(6);Arrive();
             ReadHelp();
             var d=DuelNow;
+            int startingLevel=d.EntryLevel;
+            Check(d.Candles==0,"empty legacy candle balance at entry");
             Choose(1);Choose(1);
             while(CounterView.pick!=null){
                 Propose(true);
@@ -204,9 +207,25 @@ static partial class Program
                         break;
                     case Stage.Perdition:
                         Check(ModHelper.GetModDataInt(ModEntry.Id,DemonsShot.Gift,0)==0,"no cassette for loss");
-                        if(UI.currentDialog.choices.Count>0)Choose(0);
+                        // Ties pay XP. The rematch can unlock a candle before this loss.
+                        if(Duel.CandleCapacity(d.EntryLevel)>Duel.CandleCapacity(startingLevel)){
+                            Check(d.Rematches>0 && d.Loss==LossState.Restroom && UI.currentDialog.choices.Count==2,
+                                "newly unlocked candle used on the rematch");
+                            Choose(0);End();
+                            Check(ModHelper.ends==0 && CounterView.endings==priorEndings+losses,
+                                "no native ending after candle rescue");
+                            break;
+                        }
+                        Check(d.Loss==LossState.NoCandle && UI.currentDialog.choices.Count==0,"unrescued solo loss");
                         End();losses++;Check(ModHelper.ends==1 && CounterView.endings==priorEndings+losses &&
                             CounterView.lastEnding.name=="pgst_perdition","native ending once");break;
+                    case Stage.Tie:
+                        rematches++;
+                        int credited=Store.playerCash;
+                        Tick(3);
+                        Check(d.Phase==Stage.Bottles && d.Round==1 && Store.playerCash==credited && !SoulStore.Waiting &&
+                            ModHelper.ends==0 && ModHelper.GetModDataInt(ModEntry.Id,DemonsShot.Gift,0)==0,"free native rematch");
+                        break;
                     case Stage.Reveal: AdvanceReveal(); break;
                     default:throw new Exception("wrong stage");
                 }
@@ -221,6 +240,6 @@ static partial class Program
         Check(changed>0 && proposals>changed,"both types of rule change");
         Check(ModHelper.room==null && ModHelper.bar==null && ModHelper.overkill==null && ModHook.OnWakingUpLate==null && ModHook.OnGameLoadedLate==null && ModHook.OnShutterOpenedLate==null,"cleanup");
         TestDeferredLocale();
-        Console.WriteLine($"PASS mocked native choices + original mod sources. {checks} checks, {wins} cash-outs, 0 rematches, {losses} endings, {proposals} proposals, {changed} paid changes.");
+        Console.WriteLine($"PASS mocked native choices + original mod sources. {checks} checks, {wins} cash-outs, {rematches} ties replayed, {losses} endings, {proposals} proposals, {changed} paid changes.");
     }
 }

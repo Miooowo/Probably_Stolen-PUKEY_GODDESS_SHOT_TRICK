@@ -27,8 +27,83 @@ partial class Program
         }
         return credits;
     }
+    static void CheckBalance()
+    {
+        var cap=Prepared(Trick.Triple,99,6,0,Card.Bless);
+        Set(cap,"Player",46);Set(cap,"PlayerLimit",200);
+        cap.Powers.Rank[4]=4;
+        HandOf(cap).Add(Card.Bless);
+        Check(cap.Lock(out _) && cap.Use(0,1,0,out _) && cap.StrengthAt(1)==75 &&
+            cap.Use(0,1,0,out _) && cap.StrengthAt(1)==99 && cap.CupFormula(1).EndsWith("99") &&
+            cap.Drink(1,out _) && cap.Player==145 && cap.Guest==15 && cap.PendingXP==99,
+            "cap only the final glass, not cumulative buzz or limit");
+        var pair=Prepared(Trick.Triple,99,6,0,Card.Bless);
+        Set(pair,"Player",46);Set(pair,"PlayerLimit",300);
+        pair.Powers.Rank[4]=4;
+        for(int i=0;i<3;i++)HandOf(pair).Add(Card.Bless);
+        HandOf(pair).Add(Card.Pair);
+        pair.Lock(out _);
+        for(int i=0;i<4;i++)Check(pair.Use(0,i/2,0,out _),"stack blessing");
+        Check(pair.Use(0,0,0,out _) && pair.Drink(0,out _) && pair.Drink(1,out _) &&
+            pair.Player==244 && pair.PendingXP==198,"two 99 glasses resolve individually");
+        var test=Make(new Fixed(99));
+        var h=HandOf(test);
+        h.Add(Card.Inspect);h.Add(Card.Cool);h.Add(Card.Cool);h.Add(Card.Pair);
+        var weights=test.BasicWeights();
+        Check(Math.Abs(weights.cool-4.9)<1e-8 && weights.pair==14,"per-copy weights");
+        for(int rank=1;rank<=4;rank++){
+            var d=Prepared(Trick.Sudden,99,6,0,Card.Cool);
+            d.Powers.Rank[Souls.Lost]=rank-1;
+            Set(d,"Player",45);
+            Check(d.Lock(out _) && d.Use(0,0,0,out _) && d.Player==45-(rank==4?10:8) &&
+                d.PlayerLimit==15-Math.Max(0,3-rank),"cool rank "+rank);
+            Set(d,"Guest",d.GuestLimit-5);
+            Check(d.Drink(0,out _) && d.Phase==Stage.Tie && d.Rematch() && d.PlayerLimit==d.BaseLimit,
+                "temporary penalty clears on restart");
+        }
+        foreach(int id in new[]{50,60,70,80,90,100,110}){
+            var d=Prepared(Trick.Triple,99,6,0,Card.Bless);
+            d.Powers.Rank[4]=4;
+            Set(d,"Player",46);Set(d,"PlayerLimit",250);
+            var bottle=Bottle.Get(id);
+            d.Lock(out _);
+            var cups=(Bottle[])typeof(Duel).GetField("cups",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(d);
+            cups[0]=bottle; cups[1]=Bottle.Get(50);
+            Check(d.Use(0,0,0,out _) && d.Drink(0,out _) && d.Draws.Count==2 &&
+                d.Draws[1]==bottle.Gift && d.DrawSource(1).Contains(bottle.Name) &&
+                d.DrawSource(0)==Loc.T("随机基础牌") && d.AlcoholCover==(id<=70?1:4),"actual drink identity "+id);
+        }
+        var mammon=Prepared(Trick.Triple,99,6,0,Card.Bless);
+        Set(mammon,"Player",46);Set(mammon,"PlayerLimit",200);
+        mammon.Powers.Rank[4]=4;
+        HandOf(mammon).Add(Card.Bless);
+        Check(mammon.Lock(out _),"Mammon pour");
+        var tray=(Bottle[])typeof(Duel).GetField("cups",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(mammon);
+        tray[0]=Bottle.Get(90);
+        Check(mammon.Use(0,0,0,out _) && mammon.Use(0,0,0,out _) && mammon.StrengthAt(0)==99 &&
+            mammon.Drink(0,out _) && mammon.Draws.SequenceEqual(new[]{Card.Cool,Card.Bless}) &&
+            mammon.DrawSource(1).Contains(Bottle.Get(90).Name) && mammon.AlcoholCover==4,
+            "99 Mammon: random ice pick plus guaranteed blessing, original alcohol tier");
+        var a=Make(new Fixed(99),"normal",0,6);
+        a.EnableAddiction(0);
+        Check(a.PlayerLimit==25,"starting addiction cap");
+        for(int i=0;i<4;i++){
+            if(i!=0){
+                TrimHand(a);Check(a.Next(),"new drinks");
+                if(a.Phase==Stage.Rule){
+                    Set(a,"Pending",Proposal.List.Single(x=>x.Kind==Trick.Sudden));
+                    a.Accept();
+                }
+            }
+            Check(a.Lock(out _) && a.Drink(0,out _) && a.AlcoholCover==4,"strong drink");
+        }
+        Check(a.Player==20 && a.PendingXP==23 && a.XPFraction==0,"fractional bonus over four shots");
+        Console.WriteLine("PASS 99 per glass, 198 pair, 7 gifts and sources, 4 Cool ranks, weighted duplicates, addiction +10 and +15%.");
+    }
+
     static void CheckMechanics()
     {
+        CheckBalance();
         var rounds=Make(new Fixed(90));
         Check(rounds.Change(0,out _) && rounds.Lock(out _) && rounds.Drink(1,out _) && rounds.Next()
             && rounds.ChangePrice==0 && rounds.Change(0,out _) && rounds.ChangePrice==20,
@@ -115,7 +190,7 @@ partial class Program
         var cups=(Bottle[])typeof(Duel).GetField("cups",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(pair);
         cups[2]=Bottle.Get(50); cups[0]=Bottle.Get(60);
         Check(pair.Drink(2,out _) && pair.Draws.Count==0 && pair.Drink(0,out _) &&
-            pair.Draws.SequenceEqual(new[]{Card.Cool,Card.Heaven,Card.Cool,Card.Clock}) &&
+            pair.Draws.SequenceEqual(new[]{Card.Cool,Card.Heaven,Card.Inspect,Card.Clock}) &&
             pair.Hand.Count==5 && pair.Excess==3,"both basic and special, in cup order");
         int net=pair.Net;
         Check(pair.Discard(3,out int paid) && paid==20 && pair.Discard(1,out paid) && paid==20 &&
@@ -200,7 +275,7 @@ partial class Program
             Check(d.Drink(0,out _),"play "+c);
             if(c==Card.Pair)Check(d.Phase==Stage.Cups && !d.Drink(0,out _) && d.Drink(1,out _) &&
                 d.Draws.Count==2 && d.Player==12 && d.HerCup==2 && d.Guest==5,"two distinct glasses");
-            if(c==Card.Cool)Check(d.Player==5 && d.PlayerLimit==12,"cool");
+            if(c==Card.Cool)Check(d.Player==5 && d.PlayerLimit==13,"cool");
             if(c==Card.Heaven)Check(d.StrengthAt(0)==-3&&d.Player==0,"heaven");
             if(c==Card.Smash)Check(d.Draws.Count==0&&d.Player==before&&d.Guest==5&&d.PendingXP==0,"smash");
             if(c==Card.Kiss)Check(d.Player==before&&d.Guest==10&&d.Hand.Count==0,"kiss");
@@ -216,6 +291,7 @@ partial class Program
             for(int j=0;j<7;j++)book.Rank[j]=1;
             var d=new Duel(new Random(seed),20,new Progression("challenge"),36,seed%5,book);
             Set(d,"GuestLimit",100);
+            Set(d,"PlayerLimit",100);
             for(int i=0;i<3;i++){
                 for(int s=0;s<3;s++)art.Add(d.At(s).Id);
                 d.Lock(out _);d.Drink(0,out _);

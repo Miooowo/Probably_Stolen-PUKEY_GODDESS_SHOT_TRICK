@@ -184,7 +184,7 @@ namespace SaturdayTrick
             {
                 case Card.Inspect:return p==1?Loc.T("看一杯的酒名和度数"):Loc.F("查一杯，{0}% 再查一杯", (p-1)*30);
                 case Card.Pair:return p==1?Loc.T("选两杯喝，梵喝第三杯"):Loc.F("喝两杯，{0}% 醉意减半", new[]{0,0,10,25,50}[p]);
-                case Card.Cool:return Loc.F("醉意 −{0}，酒量 −{1}", (p==4?10:8), Math.Max(1,4-p));
+                case Card.Cool:return Loc.F("醉意 −{0}，酒量 −{1}", (p==4?10:8), Math.Max(0,3-p));
                 case Card.Bless:return Loc.F("选一杯，度数 ×{0}", p+1);
                 case Card.Clock:return Loc.F("{0}% 让梵喝两杯", Math.Min(100,30+p*20));
                 case Card.Kiss:return Loc.F("转移醉意，清手牌后留 {0} 张查验", p-1);
@@ -242,8 +242,8 @@ namespace SaturdayTrick
                     break;
                 case Card.Cool:
                     Player=Math.Max(0,Player-(p==4?10:8));
-                    penalty+=Math.Max(1,4-p);
-                    PlayerLimit=Math.Max(1,14+Level+Powers.Capacity-penalty);
+                    penalty+=Math.Max(0,3-p);
+                    PlayerLimit=Math.Max(1,BaseLimit-penalty);
                     break;
                 case Card.Heaven:
                     CoinCup=target;
@@ -253,7 +253,7 @@ namespace SaturdayTrick
                     Heads=rng.Next(2)==0;
                     break;
                 case Card.Bless:
-                    weights[target] *= p+1;
+                    weights[target] = (int)Math.Min(1000000L,(long)weights[target]*(p+1));
                     var side=Loc.T(target==0?"左":target==1?"中":"右");
                     Notice=(Factor>1 ? Loc.F("全局 ×{0}   ",Factor) : "") +
                         Loc.F("{0}杯祝福 ×{1}",side,weights[target]);
@@ -291,6 +291,19 @@ namespace SaturdayTrick
 
         readonly List<Card> draws = new List<Card>(3);
         public IReadOnlyList<Card> Draws => draws;
+        readonly List<int> sources = new List<int>();
+        const int SkillDraw=-1, BasicDraw=0;
+        internal string DrawSource(int i) => sources[i]==BasicDraw ? Loc.T("随机基础牌") :
+            sources[i]==SkillDraw ? Loc.T("技能赠牌") : Loc.F("{0}赠牌",Bottle.Get(sources[i]).Name);
+        void ClearDraws(){draws.Clear();sources.Clear();}
+
+        internal string GiftPreview(int index)
+        {
+            if(Phase!=Stage.Bottles || index<0 || index>=3 || At(index).Gift==Card.None)return "";
+            var drink=At(index);
+            return drink.Name+" · "+Tricks.Name(drink.Gift)+"\n"+DescribeCard(drink.Gift);
+        }
+
         public int HandLimit => Powers.HandSize + (Level >= 20 ? 5 : Level >= 16 ? 4 :
             Level >= 11 ? 3 : Level >= 6 ? 2 : Level >= 2 ? 1 : 0);
         public int Excess => (Phase == Stage.Reveal || debugOverflow) ? Math.Max(0,hand.Count-HandLimit) : 0;
@@ -310,11 +323,12 @@ namespace SaturdayTrick
 
         internal string Stakes => Loc.F("玩家 Lv.{0}   ",EntryLevel) +
             (Powers.Rank[Souls.Curse]>=3 ? Loc.T("诅咒已满，败北无法续命") :
+             Casual && Candles==0 ? Loc.T("休闲模式 · 败北可安全返回当铺") :
              CandleLimit==0 ? Loc.T("3 级解锁蜡烛，败北将结束本局") :
-             Candles==0 ? Loc.T("没有蜡烛，败北将结束本局") : Loc.F("蜡烛 {0}   先醉消耗一根，同醉结束本局",Candles));
+             Candles==0 ? Loc.T("没有蜡烛，败北将结束本局") : Loc.F("蜡烛 {0}   先醉消耗一根，同醉免费重赛",Candles));
         internal string Rescue => Loc.F("一根蜡烛熄灭了。还剩 {0} 根。",Candles);
         internal string MirrorPrice => Loc.F("购买{0}（{1} 点）",Powers.Name(Souls.Curse),Souls.Price(Souls.Curse));
-        internal string LossReason => Loss==LossState.Tie ? Loc.T("同时醉倒，蜡烛无法救你。") :
+        internal string LossReason => Loss==LossState.SafeReturn ? Loc.T("休闲模式 · 败北可安全返回当铺") :
             Loss==LossState.Frozen ? Loc.T("门把手结了冰。") : Loc.T("没有可用的蜡烛。");
 
         static string Say(string cn, string tw, string en) => Loc.Current == Language.English ? en :
@@ -330,6 +344,24 @@ namespace SaturdayTrick
         public string DropLabel => $"{Drop} (+{DiscardCredit})";
         internal static Card BasicReward(int roll) => roll < 70 ? Card.Inspect : roll < 90 ? Card.Pair : Card.Cool;
 
+        // Preserve the original roll intervals when no duplicate weights apply.
+        internal (double pair,double cool) BasicWeights()
+        {
+            double pair=20,cool=10;
+            foreach(var c in hand)
+                if(c==Card.Pair)pair*=.7;
+                else if(c==Card.Cool)cool*=.7;
+            return (pair,cool);
+        }
+
+        private Card DrawBasic()
+        {
+            var (pair,cool)=BasicWeights();
+            if(pair==20 && cool==10)return BasicReward(rng.Next(100));
+            double ticket=rng.Next(1000000)*(70+pair+cool)/1000000;
+            return ticket<70 ? Card.Inspect : ticket<70+pair ? Card.Pair : Card.Cool;
+        }
+
         public bool Discard(int slot, out int delta)
         {
             delta = 0;
@@ -342,23 +374,24 @@ namespace SaturdayTrick
             return true;
         }
 
-        private void Give(Card c,int rank=1)
+        private void Give(Card c,int rank=1,int source=SkillDraw)
         {
             draws.Add(c);
+            sources.Add(source);
             hand.Add(c,rank);
         }
 
         private void DrawCup(int index)
         {
-            Give(BasicReward(rng.Next(100)));
+            Give(DrawBasic(),source:BasicDraw);
             Card gift = cups[index].Gift;
-            if (gift != Card.None) Give(gift);
+            if (gift != Card.None) Give(gift,source:cups[index].Id);
             foreach(int rank in stimulants) Give(Card.Liver,rank);
         }
 
         private void FinishHand()
         {
-            draws.Clear();
+            ClearDraws();
             hand.FinishRound();
             if(Transferred){
                 hand.Clear();

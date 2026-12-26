@@ -38,7 +38,7 @@ namespace SaturdayTrick
         private readonly ChallengePanel panel = new ChallengePanel();
         private CardFlight flight;
         private Duel current;
-        private bool inspecting;
+        private bool inspecting, tutorial;
         private readonly Sprite[] bottles = new Sprite[13];
         private readonly Dictionary<Art, Sprite> art = new Dictionary<Art, Sprite>();
         private readonly List<Texture2D> pixels = new List<Texture2D>();
@@ -165,6 +165,7 @@ namespace SaturdayTrick
         {
             current=d;
             inspecting=hand;
+            tutorial=intro;
             hud.Present(d);
             panel.Present(d,intro,hand);
             if (tray == null) return;
@@ -201,11 +202,14 @@ namespace SaturdayTrick
             flight?.Tick(current,paused || inspecting,dt);
             if (tray == null || !tray.activeSelf) return;
             if (!paused) time += dt;
+            int hovered=-1;
             for (int i=0;i<3;i++)
             {
                 var pick = glass[i];
-                bool enabled=allowPick && first!=i;
+                bool preview=pouring && !paused && !inspecting && !tutorial && current.At(i).Gift!=Card.None;
+                bool enabled=preview || (allowPick && first!=i);
                 if (pick.available != enabled) pick.EnablePick(enabled);
+                if(preview && pick.hover)hovered=i;
                 float rise = pick.hover ? .066f : 0;
                 float zoom = pick.hover ? 1.10f : 1f;
                 float tilt = 0;
@@ -228,6 +232,7 @@ namespace SaturdayTrick
                 piece.color = pick.hover ? new Color32(255,157,200,255) :
                     reveal && !own && i != hers && i != extra ? new Color32(160,139,166,185) : Color.white;
             }
+            panel.Preview(current,hovered);
         }
 
         internal void Dispose()

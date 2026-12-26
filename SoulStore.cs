@@ -23,8 +23,7 @@ namespace SaturdayTrick
             if (d.Practice || d.Phase!=Stage.Perdition || d.Loss!=LossState.Pending) return;
             RestoreCandles(d);
             if (d.Powers.Rank[Souls.Curse]>=3) d.Loss=LossState.Frozen;
-            else if (d.Guest>=d.GuestLimit) d.Loss=LossState.Tie;
-            else if (d.Candles==0) d.Loss=LossState.NoCandle;
+            else if (d.Candles==0) d.Loss=d.Casual ? LossState.SafeReturn : LossState.NoCandle;
             else
             {
                 d.CandlesSpent++;

@@ -69,8 +69,9 @@ namespace SaturdayTrick
 
         public string React(Duel d, bool practice)
         {
+            if (d.Phase==Stage.Tie) return Loc.T("咦，我们一起醉倒了？\n那就再来一局吧！");
             if (d.Phase == Stage.Perdition)
-                return Draw(practice ? L.DemoLoss : d.Guest >= d.GuestLimit ? L.Together : L.Yours);
+                return Draw(practice ? L.DemoLoss : L.Yours);
             if (d.Phase == Stage.Win)
             {
                 if (d.LevelUp) return Draw(L.Stronger);

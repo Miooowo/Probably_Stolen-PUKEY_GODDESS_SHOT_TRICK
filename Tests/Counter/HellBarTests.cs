@@ -303,7 +303,7 @@ static partial class Program
                       "three hidden glasses and no escape");
                 Check(board.Parts.Count(p=>p.Text=="?" && p.Y==437)==3 &&
                       !board.Parts.Any(p=>p.Art!=null && p.Art.Length==1),"no strength leak");
-                if (d.Round==1)
+                if (d.Round==1 && d.Rematches==0)
                 {
                     Click(BarMove.Hand);
                     Check(!Shows(BarMove.Pick,0) && !t.Choose(BarMove.Pick,0,cash,out _), "covered cups");
@@ -346,6 +346,11 @@ static partial class Program
                 Click(BarMove.Pick,2);
                 Check(!t.Choose(BarMove.Pick,2,cash,out _) && d.Visible(0) && d.Visible(1) && d.Visible(2),
                     "reveal exactly once");
+                if(d.Phase==Stage.Tie){
+                    Check(t.Choose(BarMove.Next,-1,cash,out int rematchDelta) && rematchDelta==0,"free rematch");
+                    Draw();
+                    continue;
+                }
                 if(d.Phase!=Stage.Reveal) break;
                 if(d.Excess>0){
                     Check(!Shows(BarMove.Next),"cannot bypass discard");

@@ -54,7 +54,7 @@ public class ConfigEntry<T>
     public void Set(T value){Value=value;OnChanged?.Invoke(value);}
 }
 public class Settings{
-    public static ConfigEntry<bool> pixels,chains;
+    public static ConfigEntry<bool> pixels,chains,casual;
     public static ConfigEntry<string> language;
     public static string[] languages;
     public static Func<string> languageLabel;
@@ -63,7 +63,7 @@ public class Settings{
         return language=new ConfigEntry<string>{Value=value};
     }
     public ConfigEntry<bool> Define(string s,bool value,string section,Func<string> label,Func<string> tooltip=null)
-        =>s=="nightChains" ? (chains=new ConfigEntry<bool>{Value=value}) : (pixels=new ConfigEntry<bool>{Value=value});
+        =>s=="casual" ? (casual=new ConfigEntry<bool>{Value=value}) : s=="nightChains" ? (chains=new ConfigEntry<bool>{Value=value}) : (pixels=new ConfigEntry<bool>{Value=value});
     public ConfigEntry<int> Define(string s,int n,string section,Func<string> label,int min,int max,Func<string> tooltip=null)=>new ConfigEntry<int>{Value=n};
 }
 public static class ModHelper{
@@ -188,6 +188,8 @@ public class StoreClient{
 }
 public class StoreClientManager{public List<StoreClient> clientStack=new(); public void AddClient(StoreClient s)=>clientStack.Add(s);public void AddNextClient(StoreClient s)=>clientStack.Insert(0,s);}
 public class PlayerStore{
+    public List<string> startingPerks=new();
+    public HealthData healthData=new();
     public int scavengingAttempts;
     public int lastAfterhourOutingDay=-1;
     public static PlayerStore Instance=new PlayerStore();public static bool HasInstance=>true;

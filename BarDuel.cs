@@ -5,7 +5,7 @@ namespace SaturdayTrick
     internal enum BarMove
     {
         None, Swap, Pour, Pick, Hand, Close, Card, Stop, Next, Agree, Rules, Help,
-        Return, Stay, Ice, Bargain, Continue, Follow, Discard, Page, InspectMirror, LeaveMirror, Escape, Preview
+        Return, Stay, Ice, Bargain, Continue, Follow, Discard, Page, InspectMirror, LeaveMirror, Escape, Preview, BottleInfo
     }
 
     // View state only. Duel owns the rack, shuffle, hand, odds and rewards for both venues.
@@ -24,7 +24,7 @@ namespace SaturdayTrick
         internal int Target { get; private set; } = -1;
         internal string Comment { get; private set; }
         internal Language Spoken { get; private set; }
-        internal bool FreeToLeave => Match.Phase == Stage.Bottles && Match.Round == 1;
+        internal bool FreeToLeave => Match.Phase == Stage.Bottles && Match.Round == 1 && Match.Rematches==0;
         internal void RefreshLoss() => Revision++;
         internal bool CanUseHand => !Help && !Cards && Target < 0 &&
             (Match.Phase == Stage.Bottles || Match.Phase == Stage.Cups && !Match.MustPick ||
@@ -119,6 +119,12 @@ namespace SaturdayTrick
                     if (!d.StopCoin()) return false;
                     break;
                 case BarMove.Next:
+                    if(d.Phase==Stage.Tie)
+                    {
+                        if(!d.Rematch())return false;
+                        line=Loc.T("这局算平手，再来！");
+                        break;
+                    }
                     if (!d.Next()) return false;
                     if (d.Phase == Stage.Bottles) line = voice.Continue(d);
                     break;
@@ -147,6 +153,8 @@ namespace SaturdayTrick
 
         internal string Speech()
         {
+            if (Match.Phase==Stage.Tie) return Loc.T("咦，我们一起醉倒了？\n那就再来一局吧！");
+            if (Match.Loss==LossState.SafeReturn) return Loc.T("休闲模式 · 败北可安全返回当铺");
             if (FirstWin) return Loc.T(FemmeStory.FirstLoss[farewell]);
             if (Match.BackRoom) return Loc.T("……腿使不上劲了。\n亲爱的，扶我回房间，好不好？");
             if (Match.Phase == Stage.Rule) return Match.Pending.Line;

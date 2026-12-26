@@ -183,6 +183,38 @@ void ExerciseBar()
         (int)Read("GuestLimit") != 66 || (int)Read("Round") != 7 || credits != 1226 ||
         (int)Read("LastXP") != 15) throw new Exception("Unexpected fixed route settlement");
     Console.WriteLine("PASS packaged DLL: one sip, 7 rounds, Overkill 76/66, player 16, 240 -> 1226, XP +15");
+
+    var health=game.GetType("HealthData",true);
+    var player=game.GetType("PlayerStore",true);
+    if(health.GetMethod("IsAlcoholAddicted",Type.EmptyTypes)?.ReturnType!=typeof(bool) ||
+        health.GetMethod("ConsumeAlcohol",new[]{typeof(int)})==null ||
+        health.GetField("daysSinceAlcoholConsumption")?.FieldType!=typeof(int) ||
+        player.GetField("healthData")?.FieldType!=health || player.GetField("startingPerks")==null)
+        throw new Exception("Missing alcohol API");
+    powers=Activator.CreateInstance(ModType("Souls"));
+    ranks=(int[])powers.GetType().GetField("Rank").GetValue(powers);
+    ranks[18]=1;
+    duel=Activator.CreateInstance(ModType("Duel"), new RouteRandom(),20,rules,0,6,powers);
+    duel.GetType().GetMethod("EnableAddiction",members).Invoke(duel,new object[]{0});
+    table=Activator.CreateInstance(ModType("BarDuel"),members,null,new[]{duel},null);
+    void Set(string key, int value)=>duel.GetType().GetProperty(key,members).SetValue(duel,value);
+    if((int)Read("PlayerLimit")!=25)throw new Exception("Addiction cap");
+    // All three drinks are worth five. Force both players to reach the limit.
+    var rack=(Array)duel.GetType().GetField("rack",members).GetValue(duel);
+    var strong=ModType("Bottle").GetMethod("Get").Invoke(null,new object[]{20,0});
+    for(int i=0;i<3;i++)rack.SetValue(strong,i);
+    Set("Player",20);Set("Guest",71);Set("Points",15);Set("Matches",3);
+    int initial=credits;
+    Move("Pour");
+    Move("Pick",1);
+    if(Read("Phase").ToString()!="Tie" || (int)Read("LastBonus")!=404 || credits!=initial+60+404 ||
+        (int)Read("OverkillBonus")!=0 || (int)Read("LastXP")!=5 || (int)Read("XPFraction")!=75 ||
+        (int)Read("AlcoholCover")!=4 || (bool)Read("BackRoom"))throw new Exception("Packaged tie reward");
+    Move("Next");
+    if(Read("Phase").ToString()!="Bottles" || (int)Read("Player")!=0 || (int)Read("Guest")!=0 ||
+        (int)Read("Rematches")!=1 || (int)Read("XP")!=5 || (int)Read("GuestLimit")!=66 ||
+        (int)Read("PlayerLimit")!=25 || credits!=initial+464)throw new Exception("Packaged rematch");
+    Console.WriteLine("PASS packaged DLL: native alcohol API, 25/25 vs 76/66 tie, 60 + 404, no Overkill, auto-ready rematch.");
 }
 
 // Same deterministic inputs as FullBarRun in Tests/Counter/BarStoryTests.cs.

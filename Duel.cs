@@ -2,9 +2,9 @@ using System;
 
 namespace SaturdayTrick
 {
-    internal enum Stage { Bottles, Cups, Reveal, Win, Perdition, Left, Rule }
+    internal enum Stage { Bottles, Cups, Reveal, Win, Tie, Perdition, Left, Rule }
 
-    internal enum LossState { Pending, NoCandle, Tie, Frozen, Restroom, Mirror, Tainted }
+    internal enum LossState { Pending, NoCandle, SafeReturn, Frozen, Restroom, Mirror, Tainted }
 
     // One instance per visit. Never consume the base game's global random stream.
     internal sealed partial class Duel
@@ -15,7 +15,35 @@ namespace SaturdayTrick
         public int LastXP { get; private set; }
         public int Level => Rules.LevelAt(XP);
         // Final XP is awarded after the drink. It cannot retroactively save a loss.
-        internal int EntryLevel { get; }
+        internal int EntryLevel { get; private set; }
+        internal bool Finished => Phase==Stage.Win || Phase==Stage.Perdition || Phase==Stage.Tie;
+        internal int Rematches { get; private set; }
+        internal bool Casual { get; set; }
+        internal bool Addicted { get; private set; }
+        internal int XPFraction { get; private set; }
+        internal int AlcoholCover { get; private set; }
+        internal int BaseLimit => 14 + Level + Powers.Capacity + (Addicted ? 10 : 0);
+
+        internal void EnableAddiction(int fraction)
+        {
+            Addicted=true;
+            XPFraction=Math.Max(0,Math.Min(99,fraction));
+            PlayerLimit=BaseLimit;
+        }
+
+        private void EarnXP(int amount)
+        {
+            if(amount<=0)return;
+            if(Addicted)
+            {
+                int scaled=amount*115+XPFraction;
+                XPFraction=scaled%100;
+                amount=scaled/100;
+            }
+            PendingXP=Math.Min(Rules.MaxXP-XP,PendingXP+amount);
+        }
+
+        private static int Cover(Bottle drink) => drink.Degree>=9 ? 6 : drink.Degree>=5 ? 4 : drink.Degree>0 ? 1 : 0;
         public bool LevelUp { get; private set; }
         public int PlayerLimit { get; private set; }
         public int GuestLimit { get; private set; }
@@ -76,16 +104,38 @@ namespace SaturdayTrick
             this.fee = fee;
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             XP = Math.Min(Rules.MaxXP, Math.Max(0, xp));
-            EntryLevel = Level;
             NextStep = Math.Min(Rules.LastStep, Math.Max(0, step));
             Story = Math.Min(5,1+Math.Max(0,step)/3);
             Powers = powers ?? new Souls();
-            PlayerLimit = 14 + Level + Powers.Capacity;
+            StartMatch();
+        }
+
+        // Reuse the visit's soul snapshot and cash ledger. Only match-local state resets.
+        private void StartMatch()
+        {
+            EntryLevel=Level;
+            PlayerLimit=BaseLimit;
+            Round=1;
+            Player=Guest=Changes=Progress=Proposals=WinBonus=OverkillBonus=LastXP=AlcoholCover=0;
+            LastChangeFree=LevelUp=debugOverflow=false;
+            Active=Pending=null;
+            astar=penalty=HandPage=0;
+            Loss=LossState.Pending;
+            hand.Clear();
+            ClearDraws();
             int startingCards = Level >= 15 ? 2 : Level >= 6 ? 1 : 0;
-            for (int i=0;i<startingCards;i++) hand.Add(BasicReward(rng.Next(100)));
+            for (int i=0;i<startingCards;i++) hand.Add(DrawBasic());
             if (Powers.Rank[Souls.Blessed]>0) hand.Add(rng.Next(2)==0?Card.Pair:Card.Cool);
             GuestLimit = NextGuestLimit;
-            Deal();
+            StartRound();
+        }
+
+        internal bool Rematch()
+        {
+            if(Phase!=Stage.Tie)return false;
+            Rematches++;
+            StartMatch();
+            return true;
         }
 
         public static bool Due(int day, int visitedDay, bool inQueue) =>
@@ -93,13 +143,14 @@ namespace SaturdayTrick
 
         // The bar's aperitif is not a scored cup: no XP, trick counter or payout.
         internal bool CanSip => Phase == Stage.Bottles && Round == 1 && Changes == 0 &&
-            Player == 0 && Guest == 0;
+            Player == 0 && Guest == 0 && Rematches==0;
 
         internal bool Sip()
         {
             if (!CanSip) return false;
             Player++;
             Guest++;
+            AlcoholCover=1;
             return true;
         }
 
@@ -128,7 +179,7 @@ namespace SaturdayTrick
             for (int i=0; i<3; i++)
             {
                 rack[i] = PickBottle(i < StrongCount);
-                Points += rack[i].Degree * Factor;
+                Points += Strength(rack[i],1);
                 if (rack[i].Gift != Card.None) Specials++;
                 weights[i] = 1;
                 known[i] = false;
@@ -174,18 +225,20 @@ namespace SaturdayTrick
         public Bottle VisibleBottle(int i) => !Visible(i) ? default : Phase == Stage.Bottles ? rack[i] : cups[i];
         // Bless exposes the new strength, but only Inspect exposes the drink's identity.
         public bool StrengthKnown(int i) => Visible(i) || (Phase==Stage.Cups && i>=0 && i<3 && weights[i]>1);
-        public int StrengthAt(int i) => !StrengthKnown(i) ? 0 : Phase==Stage.Bottles ? rack[i].Degree*Factor : Pour(i);
+        public int StrengthAt(int i) => !StrengthKnown(i) ? 0 : Phase==Stage.Bottles ? Strength(rack[i],1) : Pour(i);
         internal string CupFormula(int i)
         {
             if (!StrengthKnown(i) || Phase==Stage.Bottles || (Factor==1 && weights[i]==1)) return "";
             string global = Factor>1 ? " ×"+Factor : "";
             string local = weights[i]>1 ? " ×"+weights[i] : "";
-            return $"{cups[i].Degree}{global}{local} = {Pour(i)}";
+            string op=(long)cups[i].Degree*Factor*weights[i]>99 ? " → " : " = ";
+            return $"{cups[i].Degree}{global}{local}{op}{Pour(i)}";
         }
         internal string CoinPreview => (Heads ? Loc.T("天堂   水   −3") : Loc.T("地狱   生命之水   +9")) +
             (Factor==1 ? "" : $" ×{Factor} = {(Heads ? -3 : 9)*Factor}");
         public string GlassName(int i) => !Visible(i) ? Loc.T("？") : VisibleBottle(i).Name + " " + StrengthAt(i);
-        private int Pour(int i) => cups[i].Degree * Factor * weights[i];
+        private int Strength(Bottle bottle,int weight) => (int)Math.Min(99L,(long)bottle.Degree*Factor*weight);
+        private int Pour(int i) => Strength(cups[i],weights[i]);
 
         private int PlayerPour(int i)
         {
@@ -213,7 +266,8 @@ namespace SaturdayTrick
             if(Pair && half && gain>0) gain/=2;
             if (Transferred && gain > 0) Guest += gain;
             else Player = Math.Max(0,Player+gain);
-            PendingXP = Math.Min(Rules.MaxXP-XP, PendingXP+Math.Max(0,amount));
+            EarnXP(amount);
+            AlcoholCover=Skipped || Transferred ? 0 : Math.Max(Cover(cups[i]),Pair ? Cover(cups[FirstCup]) : 0);
             HerDrink(HerCup);
             if (twice)
             {
@@ -223,32 +277,36 @@ namespace SaturdayTrick
             if (Current == Trick.Blessing && amount <= Pour(HerCup))
             {
                 penalty += 10;
-                PlayerLimit = Math.Max(1,14+Level+Powers.Capacity-penalty);
+                PlayerLimit = Math.Max(1,BaseLimit-penalty);
             }
-            if (Current == Trick.Last && Guest >= GuestLimit && Guest < GuestLimit+10)
+            if (Player < PlayerLimit && Current == Trick.Last && Guest >= GuestLimit && Guest < GuestLimit+10)
                 Guest = Math.Max(0,GuestLimit-6);
-            FinishHand();
-            // A simultaneous knockout is a loss. The bottle payout is separate.
-            Phase = Player >= PlayerLimit ? Stage.Perdition :
+            Phase = Player >= PlayerLimit && Guest >= GuestLimit ? Stage.Tie :
+                    Player >= PlayerLimit ? Stage.Perdition :
                     Guest >= GuestLimit ? Stage.Win : Stage.Reveal;
-            if (Phase == Stage.Win)
+            if (Phase==Stage.Reveal) FinishHand();
+            else ClearDraws();
+            if (Phase==Stage.Win || Phase==Stage.Tie)
             {
-                Wins++;
                 int multiplier = Factor * Powers.Income;
                 WinBonus = (Player + Guest) * 2 * multiplier;
                 if (Overkill) OverkillBonus = (Guest - GuestLimit) * 5 * multiplier;
-                NextStep = Math.Min(Rules.LastStep, NextStep+1);
+                if(Phase==Stage.Win)
+                {
+                    Wins++;
+                    NextStep = Math.Min(Rules.LastStep, NextStep+1);
+                }
             }
             delta = LastBonus;
             Net += delta;
-            if (Phase == Stage.Win || Phase == Stage.Perdition)
+            if (Finished)
             {
                 int before = Level;
                 LastXP = PendingXP;
                 XP += LastXP;
                 PendingXP = 0;
                 LevelUp = Level > before;
-                if (Phase == Stage.Win) PlayerLimit = Math.Max(1,14 + Level + Powers.Capacity - penalty);
+                if (Phase == Stage.Win) PlayerLimit = Math.Max(1,BaseLimit - penalty);
             }
             return true;
         }
@@ -263,7 +321,7 @@ namespace SaturdayTrick
             LastChangeFree = false;
             Active = null;
             Allowed = Card.None;
-            draws.Clear();
+            ClearDraws();
             if (Progress >= 3)
             {
                 Progress -= 3;
@@ -277,7 +335,7 @@ namespace SaturdayTrick
 
         public bool Leave()
         {
-            if (Phase != Stage.Win && !(Phase == Stage.Bottles && Round == 1)) return false;
+            if (Phase != Stage.Win && !(Phase == Stage.Bottles && Round == 1 && Rematches==0)) return false;
             Phase = Stage.Left;
             return true;
         }

@@ -24,6 +24,7 @@ namespace SaturdayTrick
         private readonly FemmeVoice demoVoice = new FemmeVoice(new System.Random());
         private readonly System.Random random = new System.Random();
         private ConfigEntry<int> fee;
+        private ConfigEntry<bool> casual;
         private ConfigEntry<string> language;
         private ModManifest manifest;
         private static ConfigEntry<bool> pixelDefeat, chains;
@@ -56,14 +57,16 @@ namespace SaturdayTrick
 
         internal static bool Settle(Duel duel, bool bar = false)
         {
-            if (duel.Practice || (duel.Phase != Stage.Win && duel.Phase != Stage.Perdition)) return false;
+            if (duel.Practice || !duel.Finished) return false;
             if (duel.Phase == Stage.Win)
             {
                 if (!SoulStore.Award(duel,new System.Random(),StoreStation.GetDayCounter(),bar)) return false;
                 ModHelper.SetModDataInt(Id, GuestStep, duel.NextStep);
                 DemonsShot.OnVictory();
             }
-            else SoulStore.ResolveLoss(duel);
+            else if(duel.Phase==Stage.Perdition) SoulStore.ResolveLoss(duel);
+            else SoulStore.Write("candlesSpent",duel.CandlesSpent);
+            if(duel.Addicted) ModHelper.SetModDataInt(Id, XPKey(duel.Rules)+".fraction",duel.XPFraction);
             ModHelper.SetModDataInt(Id, XPKey(duel.Rules), duel.XP);
             try
             {
@@ -88,6 +91,8 @@ namespace SaturdayTrick
             ApplyLanguage(gameLocaleCode);
             fee = cfg.Define("change", 20, "PGST", () => Loc.T("再次换酒的费用"), 1, 1000,
                 () => Loc.T("每轮首次换酒免费，额外免费次数用完后按此收费。"));
+            casual = cfg.Define("casual", false, "PGST", () => Loc.T("休闲模式"),
+                () => Loc.T("没有蜡烛时，单独醉倒可安全返回当铺。三阶诅咒和剧情结局不受影响。"));
             pixelDefeat = cfg.Define("pixelDefeat", true, "PGST", () => Loc.T("使用像素醉酒立绘"),
                 () => Loc.T("关闭后柜台使用 1.4.0 的线稿版。后屋 CG 不受影响。"));
             chains = cfg.Define("nightChains", false, "PGST", () => Loc.T("使用锁链分支"),
@@ -319,11 +324,23 @@ namespace SaturdayTrick
             store.TryCallNextClient();
         }
 
+        // Match the native drink effect without shortening stronger existing coverage.
+        internal static void RecordDrink(Duel duel)
+        {
+            if(duel.Practice || !duel.Addicted || duel.AlcoholCover<=0 || !PlayerStore.HasInstance)return;
+            var health=PlayerStore.Instance.healthData;
+            if(health!=null && health.daysSinceAlcoholConsumption > -duel.AlcoholCover &&
+                HealthData.IsAlcoholAddicted()) health.ConsumeAlcohol(duel.AlcoholCover);
+        }
+
         private Duel CreateDuel()
         {
             var rules = new Progression(Difficulty.Current?.id);
             var duel = new Duel(random, Math.Max(1, fee.Value),
                 rules, ReadXP(rules), SoulStore.Wins, SoulStore.Load());
+            duel.Casual=casual.Value;
+            if(PlayerStore.HasInstance && PlayerStore.Instance.startingPerks!=null && HealthData.IsAlcoholAddicted())
+                duel.EnableAddiction(ModHelper.GetModDataInt(Id, XPKey(rules)+".fraction",0));
             SoulStore.RestoreCandles(duel);
             return duel;
         }
