@@ -27,8 +27,113 @@ partial class Program
         }
         return credits;
     }
+    static void CheckGateAndLiver()
+    {
+        var oldSave=Make(new Fixed(99),"normal",1300,10);
+        var bless=Prepared(Trick.Blessing,99,8,0,Card.Pair);
+        Set(bless,"Player",2);
+        HandOf(bless).Add(Card.Liver,3);
+        HandOf(bless).Add(Card.Liver,3);
+        Check(bless.Lock(out _) && bless.Use(0,0,0,out _) && bless.Drink(0,out _) && bless.Drink(1,out _),
+            "5/5/5 with Double Shot and two -3 Livers");
+        var book=new Souls{Night=1};
+        book.Rank[Souls.Silver]=book.Rank[Souls.Gold]=1;
+        for(int i=0;i<7;i++)book.Rank[i]=4;
+        book.Rank[4]=1;
+        int missing=0;
+        var random=new Random(7312);
+        for(int i=0;i<1000;i++)
+            if(!book.Draw(random,8,2).Contains(4))missing++;
+        var draw=typeof(Duel).GetMethod("DrawRule",BindingFlags.NonPublic|BindingFlags.Instance);
+        int leaked=0;
+        for(int step=0;step<9;step++){
+            var model=Make(random,"normal",1300,step);
+            Set(model,"Guest",3);
+            for(int i=0;i<1000;i++){
+                var kind=((Proposal)draw.Invoke(model,null)).Kind;
+                if(kind==Trick.Astar || kind==Trick.Blessing)leaked++;
+            }
+        }
+        Console.WriteLine($"Gate: {oldSave.GuestLimit} stage {oldSave.Story}, early rare proposals {leaked}/9000, skipped only sin upgrade {missing}/1000, 5/5/5 player {bless.Player}/{bless.PlayerLimit}, guest {bless.Guest}, XP {bless.PendingXP}");
+        Check(bless.Player==2 && bless.Guest==5 && bless.PlayerLimit==5 && bless.PendingXP==10,
+            "compare effective intoxication after Livers while preserving drinking XP");
+        Check(oldSave.GuestLimit==78 && oldSave.Story==3,"no stage four by wins alone");
+        Check(leaked==0,"no Astar or Blessing at story 1-3");
+        Check(missing==0,"offer the last available sin upgrade before temporary buffs");
+
+        foreach(string mode in new[]{"cozy","normal","hard","challenge","custom"})
+        {
+            var rules=new Progression(mode);
+            var souls=new Souls{KissVictory=true};
+            Duel StageAt(int wins)=>new Duel(new Fixed(99),20,rules,0,wins,souls);
+            foreach(int n in new[]{8,9,10,11,12,23})
+            {
+                var d=StageAt(n);
+                Set(d,"Guest",d.GuestLimit-5);
+                Check(d.Story==3 && d.GuestLimit==rules.GuestCap(8) && d.Lock(out _) && d.Drink(0,out _) &&
+                    d.Phase==Stage.Win && d.NextGuestLimit==rules.GuestCap(8),"unclaimed fragment locks "+mode);
+            }
+            souls.Rank[Souls.ThirdKey]=1;
+            souls.ThirdKeyWins=23;
+            for(int i=0;i<4;i++)
+            {
+                var d=StageAt(23+i);
+                Check(d.Story==(i<3?4:5) && d.GuestLimit==rules.GuestCap(9+i),"delayed unlock "+mode);
+            }
+            souls.ThirdKeyWins=7;
+            Check(StageAt(7).Story==3 && StageAt(8).GuestLimit==rules.GuestCap(8) &&
+                StageAt(9).Story==4 && StageAt(9).GuestLimit==rules.GuestCap(9),"early key keeps progression "+mode);
+        }
+        foreach(int wins in new[]{9,10,11,12})
+        {
+            int astar=0,blessing=0;
+            for(int roll=0;roll<100;roll++)
+            {
+                var souls=new Souls();
+                souls.Rank[Souls.ThirdKey]=1;
+                var d=new Duel(new Fixed(roll),20,new Progression("normal"),0,wins,souls);
+                Set(d,"Guest",4);
+                var rule=(Proposal)draw.Invoke(d,null);
+                if(rule.Kind==Trick.Astar)astar++;
+                if(rule.Kind==Trick.Blessing)blessing++;
+                Set(d,"Pending",rule);
+                Set(d,"Phase",Stage.Rule);
+                Check(d.Reroll(1000,out _) && rule!=d.Pending,"no duplicate on reroll");
+                if(rule.Kind==Trick.Astar || rule.Kind==Trick.Blessing)
+                    Check(d.Pending.Kind!=Trick.Astar && d.Pending.Kind!=Trick.Blessing,"unused rare slot goes to regular pool");
+            }
+            int expected=wins==12?0:2;
+            Check(astar==expected && blessing==expected,"two percent each at stage four only");
+        }
+        var liver=Prepared(Trick.Blessing,99,8,0,Card.Pair);
+        Set(liver,"Player",2);
+        HandOf(liver).Add(Card.Liver,2);
+        Check(liver.Lock(out _) && liver.Use(0,0,0,out _) && liver.Drink(0,out _) && liver.Drink(2,out _) &&
+            liver.Player==8 && liver.PlayerLimit==15,"two adjusted threes still beat five");
+        var same=Prepared(Trick.Blessing,99,8,0);
+        Check(same.Lock(out _) && same.Drink(0,out _) && same.PlayerLimit==5 && same.Phase==Stage.Perdition,
+            "equal pours fail before the result is resolved");
+        var hangover=Prepared(Trick.Blessing,99,8,0,Card.Drunk);
+        Check(hangover.Lock(out _) && hangover.Drink(0,out _) && hangover.Player==6 && hangover.PlayerLimit==15,
+            "positive passive beats five");
+        var clock=Prepared(Trick.Blessing,99,8,0,Card.Clock);
+        clock.Powers.Rank[1]=4;
+        Set(clock,"Player",46);Set(clock,"PlayerLimit",65);
+        HandOf(clock).Add(Card.Drunk);
+        Check(clock.Lock(out _) && clock.Use(0,0,0,out _) && clock.Drink(0,out _) &&
+            clock.Guest==10 && clock.PlayerLimit==5,"count both of Femme's drinks");
+        var card=Make(random);
+        card.Powers.Rank[4]=3;
+        Set(card,"Player",10);
+        Check(card.Power(Card.Bless)==1 && card.CardLabel(Card.Bless).Contains("Lv.1/3"),"active versus unlocked rank");
+        Set(card,"Player",34);
+        Check(card.Power(Card.Bless)==3 && !card.CardLabel(Card.Bless).Contains("/3"),"unlocked power reached");
+        Console.WriteLine("PASS 5 difficulty profiles, early and late fragment, 2/100 per rare trick only at stage 4, Liver, Hangover, equality and two guest drinks.");
+    }
+
     static void CheckBalance()
     {
+        CheckGateAndLiver();
         var cap=Prepared(Trick.Triple,99,6,0,Card.Bless);
         Set(cap,"Player",46);Set(cap,"PlayerLimit",200);
         cap.Powers.Rank[4]=4;
@@ -289,7 +394,9 @@ partial class Program
         for(int seed=0; seed<10000; seed++){
             var book=new Souls();
             for(int j=0;j<7;j++)book.Rank[j]=1;
-            var d=new Duel(new Random(seed),20,new Progression("challenge"),36,seed%5,book);
+            int step=seed%12;
+            if(step>=9)book.Rank[Souls.ThirdKey]=1;
+            var d=new Duel(new Random(seed),20,new Progression("challenge"),36,step,book);
             Set(d,"GuestLimit",100);
             Set(d,"PlayerLimit",100);
             for(int i=0;i<3;i++){

@@ -380,7 +380,7 @@ namespace SaturdayTrick
                         Art("box",960,207,790,103);
                         Text(d.GiftPreview(hotIndex),960,207,748,91,28,Gold);
                     }
-                    Panel(T("挑战加成"));
+                    Panel(d.ChallengeTitle);
                     Text(F("基础点数 {0}      同类 × {1}",d.Points,d.Multiplier),742,821,492,65,33);
                     Text(F("特殊酒 {0}",d.Specials),741,887,492,58,32);
                     Art("coin",1114,852,153,153);

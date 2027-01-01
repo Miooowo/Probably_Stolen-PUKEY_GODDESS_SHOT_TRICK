@@ -240,7 +240,7 @@ namespace SaturdayTrick
                 bool choosing = d.Phase == Stage.Cups;
                 bool reveal = !choosing && d.Phase != Stage.Bottles;
                 title.text = d.Phase==Stage.Tie ? Loc.T("平局 · 免费重赛") : d.BackRoom ? Loc.T("超醉   今夜可前往梵的房门") :
-                    d.Overkill?Loc.T("超醉胜利  ·  Overkill"):d.Phase==Stage.Win && !d.Practice?Loc.T("胜利"):reveal ? Loc.T("挑战结算") : Loc.T("挑战加成");
+                    d.Overkill?Loc.T("超醉胜利  ·  Overkill"):d.Phase==Stage.Win && !d.Practice?Loc.T("胜利"):reveal ? Loc.T("挑战结算") : d.ChallengeTitle;
                 for (int i=0;i<3;i++)
                 {
                     string slot = i==0?Loc.T("左"):i==1?Loc.T("中"):Loc.T("右");

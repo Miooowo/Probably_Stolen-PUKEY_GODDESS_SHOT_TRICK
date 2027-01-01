@@ -113,7 +113,8 @@ static partial class Program
             Check(SoulStore.Load().Available(Souls.Lust,7,55) && !SoulStore.Load().Available(Souls.Lust,7,48),"lust next visit");
             if(n==0){
                 StoreStation.day=55;
-                SoulStore.Award(d,new Roller(99,2),55);
+                // Pride is owned and Sloth is still on the counter. Lust is first among the lowest ranks.
+                SoulStore.Award(d,new Roller(99),55);
                 Check(SoulStore.Slot(0)==Souls.Gold && SoulStore.Slot(1)==Souls.Lust && SoulStore.Waiting,
                     "next victory can spawn lust among normal shop offers");
                 Check(SoulStore.Buy(1,Souls.Lust,55) && SoulStore.Load().Rank[Souls.Lust]==1 &&

@@ -23,7 +23,7 @@ namespace SaturdayTrick
             new Proposal(Trick.Triple,"三倍",3,5,100,"信用点收支和酒的度数都变为三倍。\n下一杯就会触发梵诡。","你喜欢浓一点的吧？！\n一起享受3倍的快乐吧！"),
             new Proposal(Trick.Water,"酒后水",1,2,50,"候选酒瓶中混入了水。\n喝下它，醉酒度减少 3 点。","你想要的就是这个对吧？\n给～你～水～！"),
             new Proposal(Trick.Spirit,"地狱生命之水",1,1,100,"地狱生命之水加入酒单。\n一杯就能让醉酒度增加 9 点。","你喜欢刺激的，对吧？\n打开地狱之门！"),
-            new Proposal(Trick.Astar,"阿斯塔龙舌兰",3,5,200,"梵的醉酒度立即减半。\n新加的龙舌兰，度数等于她减半后的醉酒度。","来好好品尝我吧！"),
+            new Proposal(Trick.Astar,"阿斯塔龙舌兰",4,5,200,"梵的醉酒度立即减半。\n新加的龙舌兰，度数等于她减半后的醉酒度。","来好好品尝我吧！"),
             new Proposal(Trick.Chaos,"混沌诡计",1,5,100,"立即随机更换手里的酒诡卡。\n恶魔之肝与烂醉不受影响。","我要把你折腾得一塌糊涂！"),
             new Proposal(Trick.Sudden,"殊死一搏",2,5,100,"度数不足 5 的酒全部撤下。\n这次连一瓶淡酒也没有了。","求生还是赴死？不如喝到死吧！"),
             new Proposal(Trick.Fog,"脑雾",2,5,200,"使用酒诡卡的醉酒度要求提高 20 点。\n醉酒度不足时，仍然可以直接选杯。","咱俩再喝得更晕乎一点吧？"),
@@ -32,7 +32,7 @@ namespace SaturdayTrick
             new Proposal(Trick.Decree,"恶魔谕令",3,5,200,"梵喝下的酒会从她的醉酒度里扣除。\n要是喝到水，反倒会让她更醉。","我就是规则！"),
             new Proposal(Trick.Last,"终杯宣告",3,5,300,"梵的醉酒度必须比上限高出至少 10 点才会输。\n只到上限却未超醉，她就会恢复到上限减 6。","最后的干杯！\n细细品味着喝吧！"),
             new Proposal(Trick.Hangover,"宿醉",4,5,200,"一张随机手牌变成「烂醉」。\n两轮内，每杯酒多添 1 点醉意。","宿醉是幸福的调味料！"),
-            new Proposal(Trick.Blessing,"梵的祝福",4,5,300,"你喝的酒必须比梵的度数高。\n否则本次来访，你的醉酒度上限降低 10 点。","为你献上女神的祈祷。"),
+            new Proposal(Trick.Blessing,"梵的祝福",4,5,300,"计入被动牌后，你喝的总度数必须高于梵。\n否则本场酒量上限降低 10 点。","为你献上女神的祈祷。"),
             new Proposal(Trick.Tax,"诡计税",2,5,200,"每用一张酒诡卡，就要付 10 点。\n直接选杯无需付费。","地狱里也是有钱能使鬼推磨呢。")
         };
     }
@@ -49,15 +49,27 @@ namespace SaturdayTrick
         public int Tier => Math.Min(5,1+Math.Max(NextStep,(Level-1)/4));
         private int astar;
 
+        // Each late-game trick gets its own two percentage points. Removing a
+        // candidate never increases the odds of the other, even on a reroll.
         private Proposal DrawRule()
         {
             var options = new List<Proposal>();
+            int rareRoll = Story==4 ? rng.Next(100) : -1;
             foreach (var p in Proposal.List)
             {
                 if (Tier < p.Min || Tier > p.Max || p == Pending || p == Active) continue;
                 if (hand.Count == 0 && (p.Kind==Trick.Chaos || p.Kind==Trick.Hangover ||
                     p.Kind==Trick.Limit || p.Kind==Trick.Tax || p.Kind==Trick.Fog)) continue;
-                if (p.Kind==Trick.Astar && Guest < 2) continue;
+                if (p.Kind==Trick.Astar)
+                {
+                    if (Guest>=2 && rareRoll>=98) return p;
+                    continue;
+                }
+                if (p.Kind==Trick.Blessing)
+                {
+                    if (rareRoll>=96 && rareRoll<98) return p;
+                    continue;
+                }
                 options.Add(p);
             }
             return options[rng.Next(options.Count)];
@@ -174,7 +186,9 @@ namespace SaturdayTrick
         {
             if(Tricks.Passive(c)) return Tricks.Name(c);
             int p=Power(c);
+            int unlocked=Powers.Unlocked(c);
             string label=Tricks.Name(c)+" Lv."+(p==4?"MAX":p.ToString());
+            if(unlocked>p)label+="/"+(unlocked==4?"MAX":unlocked.ToString());
             return label+"  "+(Player<Need(c)?Loc.T("需醉 ")+Need(c):Loc.T("可用"));
         }
         public string DescribeCard(Card c)
@@ -263,7 +277,7 @@ namespace SaturdayTrick
                     Notice += twice ? Loc.T(" · 梵喝两杯") : Loc.T(" · 没响");
                     MustPick = true;
                     break;
-                case Card.Kiss: MustPick = Transferred = true; kiss=p-1; break;
+                case Card.Kiss: MustPick = Transferred = KissUsed = true; kiss=p-1; break;
                 case Card.Smash:
                     MustPick=Skipped=true;
                     shards=p==4?2:p==3||p==2&&rng.Next(2)==0?1:0;

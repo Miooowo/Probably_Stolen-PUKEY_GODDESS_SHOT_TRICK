@@ -215,6 +215,32 @@ void ExerciseBar()
         (int)Read("Rematches")!=1 || (int)Read("XP")!=5 || (int)Read("GuestLimit")!=66 ||
         (int)Read("PlayerLimit")!=25 || credits!=initial+464)throw new Exception("Packaged rematch");
     Console.WriteLine("PASS packaged DLL: native alcohol API, 25/25 vs 76/66 tie, 60 + 404, no Overkill, auto-ready rematch.");
+
+    powers=Activator.CreateInstance(ModType("Souls"));
+    ranks=(int[])powers.GetType().GetField("Rank").GetValue(powers);
+    duel=Activator.CreateInstance(ModType("Duel"),new RouteRandom(),20,rules,0,10,powers);
+    int Story()=>(int)duel.GetType().GetField("Story",members).GetValue(duel);
+    if(Story()!=3 || (int)Read("GuestLimit")!=78)throw new Exception("Missing fragment gate");
+    ranks[22]=1;
+    powers.GetType().GetField("ThirdKeyWins",members).SetValue(powers,10);
+    duel=Activator.CreateInstance(ModType("Duel"),new RouteRandom(),20,rules,0,10,powers);
+    if(Story()!=4 || (int)Read("GuestLimit")!=108)throw new Exception("Wrong first limit after unlock");
+
+    table=Activator.CreateInstance(ModType("BarDuel"),members,null,new[]{duel},null);
+    var proposals=(Array)ModType("Proposal").GetField("List",Fields).GetValue(null);
+    var blessing=proposals.Cast<object>().Single(p=>p.GetType().GetField("Kind",members).GetValue(p).ToString()=="Blessing");
+    duel.GetType().GetProperty("Active",members).SetValue(duel,blessing);
+    rack=(Array)duel.GetType().GetField("rack",members).GetValue(duel);
+    for(int i=0;i<3;i++)rack.SetValue(strong,i);
+    var hand=Read("Hand");
+    void AddCard(string name,int rank)=>hand.GetType().GetMethod("Add",members)
+        .Invoke(hand,new object[]{Enum.Parse(ModType("Card"),name),rank});
+    AddCard("Pair",1);AddCard("Liver",3);AddCard("Liver",3);
+    Set("Player",2);
+    Move("Pour");Move("Card",0);Move("Pick",0);Move("Pick",1);
+    if((int)Read("Player")!=2 || (int)Read("Guest")!=5 || (int)Read("PlayerLimit")!=5 ||
+        (int)Read("PendingXP")!=10)throw new Exception("Wrong Liver-adjusted challenge");
+    Console.WriteLine("PASS packaged DLL: 78 locked, 108 after fragment, 5/5/5 with pair and two -3 Livers, player 2/5, guest 5, XP +10.");
 }
 
 // Same deterministic inputs as FullBarRun in Tests/Counter/BarStoryTests.cs.

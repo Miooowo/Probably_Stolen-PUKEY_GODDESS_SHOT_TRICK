@@ -7,7 +7,9 @@ partial class Program
     {
         var s=new Souls();
         Check(s.Night==0&&!s.Available(2,12,100)&&!s.Available(5,12,100),"locked sins");
-        Check(Enumerable.Range(0,s.Rank.Length).Sum(Souls.Max)==54,"54 souls");
+        Check(Enumerable.Range(0,s.Rank.Length).Sum(Souls.Max)==55,"54 soul tiers plus the third key");
+        Check(!s.Available(10,30,13) && !s.Available(Souls.ThirdKey,30,13),"no high virtues or key by wins alone");
+        s.Rank[Souls.ThirdKey]=1;
         for(int i=0;i<7;i++){
             int wins=new[]{0,3,6,9,9,12,12}[i];
             Check(s.Available(7+i,wins,13) && (wins==0||!s.Available(7+i,wins-1,13)),"virtue gate");
@@ -58,6 +60,24 @@ partial class Program
                 Check(!win.Next()&&next.Player==0&&next.Guest==0&&next.Changes==0 && !next.BackRoom,"fresh visit");
             }
         }
+        var lagging=new Souls{Night=1};
+        for(int i=0;i<7;i++)lagging.Rank[i]=4;
+        lagging.Rank[4]=1;
+        lagging.Rank[6]=2;
+        lagging.Rank[Souls.Silver]=lagging.Rank[Souls.Gold]=1;
+        var held=new int[lagging.Rank.Length];
+        held[4]=3;
+        for(int i=0;i<1000;i++)
+        {
+            var draw=lagging.Draw(rng,8,2);
+            Check(draw[0]==4 && draw.Take(2).All(id=>id==4 || id==6 || (id>=7 && id<=Souls.Lost)),
+                "two permanent options and the lowest available sin");
+            Check(lagging.Draw(rng,8,2,held)[0]==6,"count pending upgrades before prioritizing");
+        }
+        for(int i=0;i<=Souls.Lost;i++)lagging.Rank[i]=i<7?4:Souls.Max(i);
+        var fallback=lagging.Draw(rng,8,2);
+        Check(fallback.Distinct().Count()==3 && fallback.All(id=>id>=0 && (id<7 || id>=Souls.Blessed && id<=Souls.Reject)),
+            "temporary rewards fill the shop after full upgrades");
         var layout=new ShopLayout();
         foreach(int width in new[]{320,960,1280,1920,2560,3840})
         foreach(int height in new[]{480,720,1080,1440,1600})
@@ -75,6 +95,6 @@ partial class Program
                           Math.Abs(layout.Y[i]-layout.Y[j])>=(i==3?86:61)*k,"no overlapping hits");
             }
         }
-        Console.WriteLine("PASS 54 soul tiers, 10000 draws, 7500 layouts, overkill +9/+10/+11 and weekly reset.");
+        Console.WriteLine("PASS 54 soul tiers and third key, 10000 draws, 7500 layouts, overkill +9/+10/+11 and weekly reset.");
     }
 }

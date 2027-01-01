@@ -32,6 +32,7 @@ namespace SaturdayTrick
             string notes = Loc.F("第 {0} 轮   梵诡 {1}/3", d.Round, Math.Min(3,d.Progress));
             if (d.Active != null && d.Phase != Stage.Rule) notes += "   " + d.Active.Name;
             if (d.Phase == Stage.Rule) notes = Loc.F("梵诡   更改 {0}   余 {1}", d.RulePrice, balance);
+            if (d.DropsFragment) notes += "   " + Loc.T("回店领取女神碎片");
             if (payment > 0) notes += Loc.F("\n已付 {0} {1}", payment, units);
             if (d.Phase == Stage.Bottles && d.Round == 1 && d.Changes == 0 && !demo)
                 notes += "\n"+d.Stakes;

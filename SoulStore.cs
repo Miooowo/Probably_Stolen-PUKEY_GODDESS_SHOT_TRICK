@@ -35,7 +35,8 @@ namespace SaturdayTrick
         public static int Wins => Read("wins",ModHelper.GetModDataInt(ModEntry.Id,"duel.guestStep",0));
         internal static Souls Load()
         {
-            var s=new Souls{Night=Read("night")};
+            var s=new Souls{Night=Read("night"), KissVictory=Read("kissVictory")>0,
+                ThirdKeyWins=Read("thirdKeyWins")};
             for(int i=0;i<s.Rank.Length;i++)
                 s.Rank[i]=Math.Max(0,Math.Min(Souls.Max(i),Read("rank"+i)));
             return s;
@@ -65,13 +66,14 @@ namespace SaturdayTrick
             for(int slot=0;slot<3;slot++)
             {
                 int id=Slot(slot);
-                if(id>=0 && id<held.Length) held[id]++;
+                // Keep an unclaimed fragment visible, without queuing a duplicate.
+                if(id>=0 && id<held.Length && id!=Souls.ThirdKey) held[id]++;
             }
             var offers=book.Draw(rng,wins,day,held);
             for(int slot=0;slot<3;slot++)
             {
                 int id=Slot(slot);
-                if(id>=0 && id<held.Length) Write("reserve"+id,held[id]);
+                if(id>=0 && id<held.Length && id!=Souls.ThirdKey) Write("reserve"+id,held[id]);
                 Write("slot"+slot,offers[slot]+1);
                 Write("host"+slot,-1);
             }
@@ -99,6 +101,7 @@ namespace SaturdayTrick
             string key=bar?"barAwardDay":"awardDay";
             if(day<=0 || duel.Practice || duel.Phase!=Stage.Win || Read(key,-1)==day)return false;
             int wins=Wins+1;
+            if(duel.Story==3 && duel.KissUsed) Write("kissVictory",1);
             Offer(rng,wins,day);
             Write("wins",wins);
             // Migrate against the pre-win level so crossing a threshold grants only its new life.
@@ -195,11 +198,15 @@ namespace SaturdayTrick
         {
             if(slot<0 || slot>2 || id<0 || Slot(slot)!=id)return false;
             var book=Load();
-            if(!book.Available(id,Wins,day))return false;
+            // Older versions could already have offered higher-tier virtues.
+            // Honor those earned offers even while the next battle is locked.
+            bool legacyVirtue=id>=7 && id<=13 && book.Rank[id]==0;
+            if(!legacyVirtue && !book.Available(id,Wins,day))return false;
             int price=Souls.Price(id);
             if(price>0 && PlayerStore.Instance.playerCash<price)return false;
             Write("slot"+slot,0);
             Write("host"+slot,-1);
+            if(id==Souls.ThirdKey) Write("thirdKeyWins",Wins);
             Write("rank"+id,book.Rank[id]+1);
             if(price>0)ModHelper.AddCredit(-price,playSound:true);
             Refill();

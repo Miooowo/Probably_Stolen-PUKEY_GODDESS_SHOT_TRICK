@@ -6,11 +6,23 @@ namespace SaturdayTrick
     // One entry per series. The fifth rank of a sin is a renewable boost.
     internal sealed class Souls
     {
-        public const int Lust=2, Lost=14, Curse=15, Blessed=16, Drunk=17, Miser=18, Reject=19, Silver=20, Gold=21;
+        public const int Lust=2, Lost=14, Curse=15, Blessed=16, Drunk=17, Miser=18, Reject=19, Silver=20, Gold=21, ThirdKey=22;
+        internal const int FourthStage=9;
+        internal bool KissVictory;
+        internal int ThirdKeyWins;
+
+        // Extra wins earned at the locked limit remain in the lifetime record.
+        // The first fight after a delayed unlock always starts at the first fourth-stage cap.
+        internal int BattleStep(int wins)
+        {
+            wins=Math.Max(0,wins);
+            if(Rank[ThirdKey]==0)return Math.Min(wins,FourthStage-1);
+            return Math.Max(0,wins-Math.Max(0,ThirdKeyWins-FourthStage));
+        }
         public static readonly string[] Names = {
             "傲慢","怠惰","色欲","愤怒","贪婪","嫉妒","暴食",
             "慈爱","希望","信仰","正义","深思","勇气","秩序",
-            "无名","受诅咒","受祝福","醉鬼","守财奴","拒绝","白银","黄金"
+            "无名","受诅咒","受祝福","醉鬼","守财奴","拒绝","白银","黄金","女神碎片"
         };
         static readonly string[] Roman={"","Ⅰ","Ⅱ","Ⅲ","Ⅳ","Ⅴ"};
         static readonly int[] Required={1,2,3,4,4,5,5};
@@ -33,7 +45,7 @@ namespace SaturdayTrick
         }
         public static int Max(int i) => i<7 ? 5 : i==Lost || i==Curse ? 3 : 1;
         public static int Price(int i) => i>=Silver ? 0 : i==Curse ? 10 : 50;
-        public string Name(int i) => Loc.T(Names[i]+"之魂")+(Max(i)>1 ? Roman[Math.Min(Max(i),Rank[i]+1)] : "");
+        public string Name(int i) => i==ThirdKey ? Loc.T(Names[i]) : Loc.T(Names[i]+"之魂")+(Max(i)>1 ? Roman[Math.Min(Max(i),Rank[i]+1)] : "");
         public string Effect(int i)
         {
             if(i<7)
@@ -54,6 +66,7 @@ namespace SaturdayTrick
                 case Drunk: return Loc.T("下场对决中，你的醉酒度上限 +6。");
                 case Miser: return Loc.T("下场对决中，挑战奖励与喝吐奖金翻倍。");
                 case Reject: return Loc.T("下场对决中，每回合额外免费换酒一次。");
+                case ThirdKey: return Loc.T("第三把钥匙。击败等级 3 最后一档的梵后，开启等级 4 对决。");
                 case Silver: case Gold: return i==Silver?Loc.T("获得白银之钥，手牌上限 +1。"):Loc.T("获得黄金之钥，手牌上限 +1。");
                 default: return Loc.T("永久提高本存档的醉酒度上限 5 点。");
             }
@@ -63,24 +76,52 @@ namespace SaturdayTrick
             if(i<0||i>=Rank.Length||Rank[i]>=Max(i))return false;
             if(i==Lust)return Night>0 && day>Night;
             if(i==5)return Wines>=4;
-            if(i>=7 && i<=13)return 1+step/3>=Required[i-7];
+            if(i>=7 && i<=13)return 1+BattleStep(step)/3>=Required[i-7];
             if(i==Silver)return step>=3;
             if(i==Gold)return step>=6 && Rank[Silver]>0;
+            if(i==ThirdKey)return KissVictory;
             return i!=Curse;
         }
         public int[] Draw(Random random,int step,int day,int[] held=null)
         {
             var pool=new List<int>();
+            var permanent=new List<int>();
+            var upgrades=new List<int>();
+            int lowest=4;
             for(int i=0;i<Rank.Length;i++)
-                if(Available(i,step,day) && (held==null || Rank[i]+held[i]<Max(i)))pool.Add(i);
-            var slots=new int[3];
-            for(int n=0;n<3;n++)
             {
-                if(pool.Count==0){slots[n]=-1;continue;}
-                int index=pool.Contains(Silver)?pool.IndexOf(Silver):
-                    pool.Contains(Gold)?pool.IndexOf(Gold):random.Next(pool.Count);
-                slots[n]=pool[index];
-                pool.RemoveAt(index);
+                int next=Rank[i]+(held?[i]??0);
+                if(!Available(i,step,day) || next>=Max(i))continue;
+                pool.Add(i);
+                // The fifth sin rank and Blessed through Reject last only one visit.
+                if(i<7 && next>=4 || i>=Blessed && i<=Reject)continue;
+                permanent.Add(i);
+                if(i>=7 || next>lowest)continue;
+                if(next<lowest){lowest=next;upgrades.Clear();}
+                upgrades.Add(i);
+            }
+            var slots=new[]{-1,-1,-1};
+            for(int n=0;n<slots.Length && pool.Count>0;n++)
+            {
+                // Reserve one slot for a lagging card and two for lasting rewards
+                // (including keys). Fill gaps from the whole pool at endgame.
+                int id;
+                if(pool.Contains(ThirdKey))id=ThirdKey;
+                else if(pool.Contains(Silver))id=Silver;
+                else if(pool.Contains(Gold))id=Gold;
+                else if(upgrades.Count>0)
+                {
+                    id=upgrades[random.Next(upgrades.Count)];
+                    upgrades.Clear();
+                }
+                else
+                {
+                    var choices=n<2 && permanent.Count>0 ? permanent : pool;
+                    id=choices[random.Next(choices.Count)];
+                }
+                slots[n]=id;
+                permanent.Remove(id);
+                pool.Remove(id);
             }
             return slots;
         }

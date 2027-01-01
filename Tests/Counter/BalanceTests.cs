@@ -9,6 +9,7 @@ static partial class Program
 {
     static void TestBalanceRoutes(Action<int> fresh)
     {
+        TestFragment(fresh);
         Check(!Settings.casual.Value,"casual off by default");
         fresh(6);
         SoulStore.Write("rank7",0);
@@ -123,6 +124,82 @@ static partial class Program
         }
         Console.WriteLine("PASS Saturday and bar auto rematches, paused replay, persistent multipliers, XP, addiction, safe exit and curse III.");
         TestDrinkCoverage();
+    }
+
+    static void TestFragment(Action<int> fresh)
+    {
+        void Rack(Duel duel,int id) => Array.Fill((Bottle[])typeof(Duel)
+            .GetField("rack",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(duel),Bottle.Get(id));
+        void Set(Duel duel,string key,int value)=>typeof(Duel).GetProperty(key).SetValue(duel,value);
+        fresh(10); // An older save at 138. Rank 2 means the Lust series, not the fragment.
+        SoulStore.Write("night",1);
+        SoulStore.Write("rank"+Souls.Lust,1);
+        Queue(6);Arrive();ReadHelp();
+        var d=DuelNow;
+        Check(d.Story==3 && d.GuestLimit==78 && d.ChallengeTitle.Contains("呕吐之吻"),"legacy gate at counter");
+        Set(d,"Guest",73); Rack(d,20);
+        Choose(0);
+        ((CardHand)d.Hand).Add(Card.Kiss);
+        Choose(1,true);
+        Check(d.Phase==Stage.Win && !d.KissUsed && d.NextGuestLimit==78 && SoulStore.Wins==11 &&
+            !SoulStore.Load().KissVictory && SoulStore.Slot(0)!=Souls.ThirdKey,"merely holding Kiss cannot unlock");
+        SayBye();
+
+        d=OpenBar(7);
+        Set(d,"Player",d.PlayerLimit-5);
+        Set(d,"Guest",74);
+        Rack(d,70);
+        Check(PlayBar(BarMove.Pour) && PlayBar(BarMove.Pick,0) && d.Hand.Count==2 &&
+            d.Hand[1]==Card.Kiss && !d.KissUsed && PlayBar(BarMove.Next),"drink Amaretto for Kiss");
+        Rack(d,10);
+        Check(PlayBar(BarMove.Pour) && PlayBar(BarMove.Card,1) && d.MustPick &&
+            PlayBar(BarMove.Pick,0) && d.Guest==77 && d.Hand.Count==0 && PlayBar(BarMove.Next) &&
+            d.KissUsed && !d.Transferred && !SoulStore.Load().KissVictory,"nonlethal Kiss earlier in the duel");
+        Rack(d,10);
+        Check(PlayBar(BarMove.Pour) && PlayBar(BarMove.Pick,0) && d.Phase==Stage.Win &&
+            !d.Overkill && d.Guest==78 && d.DropsFragment && SoulStore.Load().KissVictory &&
+            SoulStore.Slot(0)==Souls.ThirdKey && SoulStore.Wins==12 && !SoulStore.Award(d,new Roller(99),7,true),
+            "ordinary bar win, fragment first, single settlement");
+        Check(PlayBar(BarMove.Return),"return for fragment"); FinishBarReturn();
+
+        Queue(13);Arrive();
+        d=DuelNow;
+        Check(d.Story==3 && d.GuestLimit==78 && d.ChallengeTitle.Contains("女神碎片"),"claim first");
+        Set(d,"Guest",73); Rack(d,20); Choose(0);Choose(1,true);
+        Check(SoulStore.Slot(0)==Souls.ThirdKey && SoulStore.Read("reserve"+Souls.ThirdKey)==0,
+            "unclaimed fragment stays visible without a second copy");
+        SayBye();
+        int cash=Store.playerCash;
+        Check(SoulStore.Buy(0,Souls.ThirdKey,13) && !SoulStore.Buy(0,Souls.ThirdKey,13) &&
+            Store.playerCash==cash && SoulStore.Wins==13,"free once, preserves lifetime wins");
+        d=OpenBar(14);
+        Check(d.Story==4 && d.GuestLimit==108 && PlayBar(BarMove.Return),"no saved-up tier jumps");
+        FinishBarReturn();
+
+        foreach(string outcome in new[]{"practice","tie","loss","win"})
+        {
+            fresh(6);
+            SoulStore.Write("rank"+Souls.Lust,1);
+            d=new Duel(new Roller(99),20,new Progression("normal"),0,6,SoulStore.Load());
+            d.Practice=outcome=="practice";
+            ((CardHand)d.Hand).Add(Card.Kiss);
+            Set(d,"Player",d.PlayerLimit-1);
+            Set(d,"Guest",d.GuestLimit-(outcome=="loss"?20:outcome=="tie"?15:10));
+            Check(d.Lock(out _) && d.Use(0,0,0,out _) && d.Drink(0,out _) && d.KissUsed,"Kiss then "+outcome);
+            if(outcome=="tie" || outcome=="loss")
+                Check(d.Next() && d.Lock(out _) && d.Drink(0,out _) &&
+                    d.Phase==(outcome=="tie"?Stage.Tie:Stage.Perdition),"finish "+outcome);
+            Check(SoulStore.Award(d,new Roller(99),6)==(outcome=="win") &&
+                (SoulStore.Slot(0)==Souls.ThirdKey)==(outcome=="win"),"qualifying win only "+outcome);
+            if(outcome=="tie")
+            {
+                Check(d.Rematch() && !d.KissUsed,"rematch starts a new duel");
+                Set(d,"Guest",d.GuestLimit-5);
+                Check(d.Lock(out _) && d.Drink(1,out _) && SoulStore.Award(d,new Roller(99),6) &&
+                    !SoulStore.Load().KissVictory,"a different duel cannot complete the requirement");
+            }
+        }
+        Console.WriteLine("PASS 138 -> 78, holding vs using Pukey Kiss, ordinary win a round later, free fragment, next 108, no practice/tie/loss carryover.");
     }
 
     static void TestDrinkCoverage()

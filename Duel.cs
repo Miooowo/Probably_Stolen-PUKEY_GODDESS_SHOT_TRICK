@@ -50,6 +50,13 @@ namespace SaturdayTrick
         public int NextStep { get; private set; }
         public readonly int Story;
         public bool Practice {get;internal set;}
+        internal bool KissUsed { get; private set; }
+        internal bool DropsFragment => !Practice && Phase==Stage.Win && Story==3 &&
+            Powers.Rank[Souls.ThirdKey]==0 && (KissUsed || Powers.KissVictory);
+        internal string ChallengeTitle => Phase==Stage.Bottles && Round==1 && !Practice &&
+            NextStep==Souls.FourthStage-1 && Powers.Rank[Souls.ThirdKey]==0
+            ? Loc.T(Powers.KissVictory ? "回店领取女神碎片" : "用过「呕吐之吻」后赢下本场")
+            : Loc.T("挑战加成");
         public bool Overkill => Phase==Stage.Win && Guest-GuestLimit>=10;
         public bool BackRoom => !Practice && Story>=3 && Overkill;
         public int NextGuestLimit => Rules.GuestCap(NextStep);
@@ -104,9 +111,10 @@ namespace SaturdayTrick
             this.fee = fee;
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             XP = Math.Min(Rules.MaxXP, Math.Max(0, xp));
-            NextStep = Math.Min(Rules.LastStep, Math.Max(0, step));
-            Story = Math.Min(5,1+Math.Max(0,step)/3);
             Powers = powers ?? new Souls();
+            int battleStep=Powers.BattleStep(step);
+            NextStep = Math.Min(Rules.LastStep,battleStep);
+            Story = Math.Min(5,1+battleStep/3);
             StartMatch();
         }
 
@@ -117,7 +125,7 @@ namespace SaturdayTrick
             PlayerLimit=BaseLimit;
             Round=1;
             Player=Guest=Changes=Progress=Proposals=WinBonus=OverkillBonus=LastXP=AlcoholCover=0;
-            LastChangeFree=LevelUp=debugOverflow=false;
+            LastChangeFree=LevelUp=debugOverflow=KissUsed=false;
             Active=Pending=null;
             astar=penalty=HandPage=0;
             Loss=LossState.Pending;
@@ -274,7 +282,8 @@ namespace SaturdayTrick
                 ExtraCup = 3-MyCup-HerCup;
                 HerDrink(ExtraCup);
             }
-            if (Current == Trick.Blessing && amount <= Pour(HerCup))
+            // XP uses the drink's strength. The challenge compares the adjusted pours.
+            if (Current == Trick.Blessing && gain <= Pour(HerCup) + (twice ? Pour(ExtraCup) : 0))
             {
                 penalty += 10;
                 PlayerLimit = Math.Max(1,BaseLimit-penalty);
@@ -294,7 +303,8 @@ namespace SaturdayTrick
                 if(Phase==Stage.Win)
                 {
                     Wins++;
-                    NextStep = Math.Min(Rules.LastStep, NextStep+1);
+                    int last=Powers.Rank[Souls.ThirdKey]>0 ? Rules.LastStep : Souls.FourthStage-1;
+                    NextStep = Math.Min(last,NextStep+1);
                 }
             }
             delta = LastBonus;
