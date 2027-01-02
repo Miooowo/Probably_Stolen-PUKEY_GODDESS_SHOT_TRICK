@@ -5,7 +5,7 @@ namespace SaturdayTrick
     internal enum BarMove
     {
         None, Swap, Pour, Pick, Hand, Close, Card, Stop, Next, Agree, Rules, Help,
-        Return, Stay, Ice, Bargain, Continue, Follow, Discard, Page, InspectMirror, LeaveMirror, Escape, Preview, BottleInfo
+        Return, Stay, Ice, Bargain, Continue, Follow, Discard, Page, InspectMirror, LeaveMirror, Escape, Preview, BottleInfo, Guide
     }
 
     // View state only. Duel owns the rack, shuffle, hand, odds and rewards for both venues.
@@ -20,6 +20,7 @@ namespace SaturdayTrick
         internal bool Inline => Match.Phase == Stage.Cups && CanUseHand;
         internal bool Cards { get; private set; }
         internal bool Help { get; private set; }
+        internal bool Guide { get; private set; }
         internal bool Saved = true;
         internal int Target { get; private set; } = -1;
         internal string Comment { get; private set; }
@@ -43,7 +44,7 @@ namespace SaturdayTrick
         {
             if (Match.Excess>0)
             {
-                Help=false;
+                Guide=Help=false;
                 Cards=true;
             }
             if (Cards) Start=(Match.Hand.Count-1)/CardsPerPage*CardsPerPage;
@@ -55,7 +56,21 @@ namespace SaturdayTrick
             delta = 0;
             var d = Match;
             if (Cards && d.Excess>0 && move!=BarMove.Discard && move!=BarMove.Page) return false;
+            if (Guide)
+            {
+                if(move!=BarMove.Close)return false;
+                Guide=false;
+                Revision++;
+                return true;
+            }
             if (Help && move != BarMove.Close) return false;
+            if(move==BarMove.Guide)
+            {
+                if(Cards || d.CoinPending || (d.Phase!=Stage.Bottles && d.Phase!=Stage.Cups))return false;
+                Guide=true;
+                Revision++;
+                return true;
+            }
             if (Cards && move != BarMove.Close && move != BarMove.Card && move != BarMove.Discard && move != BarMove.Page) return false;
             if (d.Phase==Stage.Perdition) return false;
             if (Target >= 0 && move != BarMove.Close && move != BarMove.Pick) return false;

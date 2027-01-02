@@ -34,7 +34,12 @@ static partial class Program
         var menu=new GameObject("Pause");
         uiManager.escapeUIManager=new StoreUIManager{menuPanel=menu};
         uiManager.gameOptionUIManager=new StoreUIManager();
-        for(int i=0;i<100;i++){
+        ForAll("ui.escape-priority",(i,r)=>{
+            KeyBindHelper.back=r.Next(2)==0;
+            menu.activeSelf=r.Next(2)==0;
+            uiManager.gameOptionUIManager.IsOpen=r.Next(2)==0;
+            Check(SoulInput.YieldToMenu()==(menu.activeSelf || KeyBindHelper.back || uiManager.gameOptionUIManager.IsOpen),"menu priority");
+            menu.activeSelf=KeyBindHelper.back=uiManager.gameOptionUIManager.IsOpen=false;
             Check(!SoulInput.YieldToMenu(),"shop interactive");
             KeyBindHelper.back=true;
             Check(SoulInput.YieldToMenu() && KeyBindHelper.GetBackDown(),"Back remains available to vanilla");
@@ -47,7 +52,7 @@ static partial class Program
             uiManager.gameOptionUIManager.IsOpen=true;
             Check(SoulInput.YieldToMenu(),"options");
             uiManager.gameOptionUIManager.IsOpen=false;
-        }
+        },100);
         Check(!SoulInput.YieldToMenu(),"resumed");
         Console.WriteLine("PASS 100 Back, pause, options and resume cycles.");
         var room=ModHelper.room;
@@ -65,6 +70,13 @@ static partial class Program
         Check(ModEntry.DefeatPortrait()==px,"fallback if line missing");
         assets.Add("pgst_defeat",line);
         Settings.pixels.Value=true;
+        ForAll("ui.portrait-fallback",(i,r)=>{
+            bool pixel=(i&1)!=0,hasPixel=(i&2)!=0,hasLine=(i&4)!=0;
+            Settings.pixels.Value=pixel;
+            if(hasPixel)assets["pgst_defeat_pixel"]=px;else assets.Remove("pgst_defeat_pixel");
+            if(hasLine)assets["pgst_defeat"]=line;else assets.Remove("pgst_defeat");
+            Check(ModEntry.DefeatPortrait()==(hasPixel&&(pixel||!hasLine)?px:hasLine?line:null),"portrait preference");
+        },8);
         TestPreview(room);
         TestFilm(room);
         TestSequence(room);

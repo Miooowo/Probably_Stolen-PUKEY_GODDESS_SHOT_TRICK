@@ -241,6 +241,34 @@ void ExerciseBar()
     if((int)Read("Player")!=2 || (int)Read("Guest")!=5 || (int)Read("PlayerLimit")!=5 ||
         (int)Read("PendingXP")!=10)throw new Exception("Wrong Liver-adjusted challenge");
     Console.WriteLine("PASS packaged DLL: 78 locked, 108 after fragment, 5/5/5 with pair and two -3 Livers, player 2/5, guest 5, XP +10.");
+    var stageRule=proposals.Cast<object>().Single(p=>p.GetType().GetField("Kind").GetValue(p).ToString()=="Triple");
+    foreach(bool water in new[]{true,false})
+    {
+        powers=Activator.CreateInstance(ModType("Souls"));
+        ranks=(int[])powers.GetType().GetField("Rank").GetValue(powers);
+        ranks[0]=1;ranks[4]=2;
+        duel=Activator.CreateInstance(ModType("Duel"),new RouteRandom(),20,rules,0,6,powers);
+        table=Activator.CreateInstance(ModType("BarDuel"),members,null,new[]{duel},null);
+        duel.GetType().GetProperty("Active",members).SetValue(duel,stageRule);
+        rack=(Array)duel.GetType().GetField("rack",members).GetValue(duel);
+        for(int i=0;i<3;i++)rack.SetValue(strong,i);
+        hand=Read("Hand");
+        AddCard("Bless",1);AddCard("Heaven",1);
+        Set("Player",22);Set("PlayerLimit",80);
+        Move("Pour");Move("Card",0);Move("Guide");Move("Close");Move("Pick",1);
+        Move("Card",0);Move("Pick",0);
+        duel.GetType().GetField("Heads",members).SetValue(duel,water);
+        Move("Stop");
+        int paid=credits;
+        Move("Guide");Move("Close");
+        if(credits!=paid)throw new Exception("Guide changed cash");
+        Move("Pick",0);
+        int Strength(int i)=>(int)duel.GetType().GetMethod("StrengthAt",members).Invoke(duel,new object[]{i});
+        Console.WriteLine($"DLL Triple+Coin: {Strength(0)}, {Strength(1)}, {Strength(2)}; player 22 -> {Read("Player")}, XP {Read("PendingXP")}");
+        if(Strength(0)!=(water?-3:9) || Strength(1)!=45 || Strength(2)!=15 ||
+           (int)Read("Player")!=(water?19:31) || (int)Read("PendingXP")!=(water?0:9))
+            throw new Exception("Coin or nearby glass mismatch");
+    }
 }
 
 // Same deterministic inputs as FullBarRun in Tests/Counter/BarStoryTests.cs.

@@ -6,6 +6,7 @@
     <DefineConstants>$(DefineConstants);PGST_COUNTER_TEST</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\ForAll.cs" />
     <Compile Include="..\..\DemonsShot.cs" />
     <Compile Include="..\..\ReportText.cs" />
     <Compile Include="..\..\HellBar.cs;..\..\HellBarLayout.cs" />

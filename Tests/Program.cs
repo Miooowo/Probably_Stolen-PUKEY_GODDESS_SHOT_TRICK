@@ -143,6 +143,7 @@ partial class Program
         Check(chatter.React(tie,false).Contains("再来") && tie.Rematch() && !tie.Rematch() &&
             tie.Round==1 && tie.Player==0 && tie.Guest==0 && tie.Net==150 && tie.XP==45 &&
             tie.PlayerLimit==16 && !tie.Leave(),"single rematch, keep XP and balance");
+        RegressionProperties();
         CheckMechanics();
         CheckSouls();
         var upgrade=Make(new Fixed(99),"cozy",26);

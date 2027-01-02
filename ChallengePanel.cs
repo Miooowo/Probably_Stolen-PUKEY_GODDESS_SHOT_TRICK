@@ -31,10 +31,15 @@ namespace SaturdayTrick
         }
     }
 
-    public sealed class CounterSurface : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler
+    public sealed class CounterSurface : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler,
+        UnityEngine.EventSystems.IPointerExitHandler
     {
+        internal Action<bool> Hover;
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData data) => Hover?.Invoke(false);
+        private void OnDisable() => Hover?.Invoke(false);
         public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData data)
         {
+            Hover?.Invoke(true);
             if (OverlayHandler.current != null) OverlayHandler.current.HideTooltip();
         }
     }
@@ -136,12 +141,30 @@ namespace SaturdayTrick
             Paint(panel,paper,Color.white).raycastTarget = true;
             panel.gameObject.AddComponent<StoreUI>();
             panel.gameObject.AddComponent<CounterSurface>();
-            Paint(Child(panel,"Rose stroke",0,44,352,29),brush,new Color32(255,28,137,255));
+            titleBand=Child(panel,"Rose stroke",0,44,352,29);
+            Paint(titleBand,brush,new Color32(255,28,137,255));
             preview=Child(panel,"Gift",0,125,608,88);
             Paint(preview,paper,Color.white);
             gift=Type(preview,"Source",0,0,564,76,21,Chalk,true);
             preview.gameObject.SetActive(false);
-            title = Type(panel,"Title",0,44,298,31,21,Ink);
+            var badge=Child(panel,"Guide badge",-218,44,150,37);
+            var fill=Paint(badge,brush,new Color32(255,154,201,255));
+            guideTab=Type(badge,"Guide tab",0,0,135,36,16,Ink);
+            guideTab.fontStyle=FontStyles.Bold;
+            guideTab.raycastTarget=true;
+            guidePanel=Child(panel,"Round guide",0,264,744,322);
+            Paint(guidePanel,paper,Color.white);
+            guideHeading=Type(guidePanel,"Selection",0,125,630,33,19,Pink);
+            guideList=Type(guidePanel,"Drinks",0,84,630,40,19,Chalk);
+            guideLevels=Type(guidePanel,"Levels",0,36,630,37,20,Pink);
+            for(int i=0;i<12;i++)
+                guideRanks[i]=Type(guidePanel,"Card "+i,(i/4-1)*238,-5-i%4*36,232,33,17,Chalk);
+            guidePanel.gameObject.SetActive(false);
+            guideTab.gameObject.AddComponent<CounterSurface>().Hover=visible=>{
+                if(fill!=null)fill.color=visible ? Pink : new Color32(255,154,201,255);
+                if(guidePanel!=null)guidePanel.gameObject.SetActive(visible);
+            };
+            title = Type(panel,"Title",0,44,234,31,21,Ink);
             title.fontStyle = FontStyles.Bold;
             body = Type(panel,"Rule",0,-18,548,86,21,Chalk,true);
             summary = Child(panel,"Bonus",0,0,608,152);
@@ -187,6 +210,27 @@ namespace SaturdayTrick
             veil.gameObject.SetActive(false);
         }
 
+        private RectTransform guidePanel, titleBand;
+        private TextMeshProUGUI guideTab,guideHeading,guideList,guideLevels;
+        private readonly TextMeshProUGUI[] guideRanks=new TextMeshProUGUI[12];
+
+        private void RefreshGuide(Duel d,bool show)
+        {
+            guideTab.transform.parent.gameObject.SetActive(show);
+            titleBand.sizeDelta=new Vector2(show?254:352,29);
+            title.rectTransform.sizeDelta=new Vector2(show?234:298,31);
+            if(!show){guidePanel.gameObject.SetActive(false);return;}
+            guideTab.text=Loc.T("酒单与卡级 · 悬停");
+            guideHeading.text=d.RackHint;
+            guideList.text=d.RoundBottle(0)+"    /    "+d.RoundBottle(1)+"    /    "+d.RoundBottle(2);
+            guideLevels.text=Loc.T("酒诡卡等级");
+            for(int i=0;i<guideRanks.Length;i++)
+            {
+                var card=(Card)(i+1);
+                guideRanks[i].text=Tricks.Name(card)+"  "+d.RankInfo(card);
+            }
+        }
+
         private RectTransform preview;
         private TMPro.TextMeshProUGUI gift;
         private int previewSlot=-1;
@@ -204,6 +248,8 @@ namespace SaturdayTrick
             Preview(d,-1);
             present = d.Phase != Stage.Left;
             showIntro = tutorial;
+            RefreshGuide(d,!tutorial && !hand && !d.CoinPending &&
+                (d.Phase==Stage.Bottles || d.Phase==Stage.Cups));
             coin = d.CoinPending ? d : null;
             bool rule = d.Phase == Stage.Rule;
             summary.gameObject.SetActive(!hand && !rule);
@@ -332,6 +378,7 @@ namespace SaturdayTrick
             Shift(box.Drop/scale);
             panel.localScale = Vector3.one*box.Scale;
             panel.anchoredPosition = new Vector2(box.X,box.Y);
+            guidePanel.anchoredPosition=new Vector2(Mathf.Max(-534f,388f-(size.x*.5f+box.X)/box.Scale),264f);
         }
 
         internal void Dispose()

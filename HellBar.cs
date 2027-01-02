@@ -133,7 +133,7 @@ namespace SaturdayTrick
                 Visit.LastFrame == Time.frameCount) return false;
             var table = Visit.Table;
             var d = table.Match;
-            if (!table.Cards && !table.Help && table.Target < 0 && !d.CoinPending)
+            if (!table.Cards && !table.Help && !table.Guide && table.Target < 0 && !d.CoinPending)
             {
                 if (move == BarMove.Follow && d.BackRoom)
                 {

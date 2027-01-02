@@ -19,8 +19,8 @@ namespace SaturdayTrick
             Kind=kind; nameKey=name; Min=min; Max=max; Price=price; effectKey=effect; lineKey=line;
         }
         public static readonly Proposal[] List = {
-            new Proposal(Trick.Double,"双倍",1,2,100,"信用点收支、酒的度数都翻倍。\n梵每喝一杯，梵诡进度增加两格。","你喜欢浓一点的对吧？\n一起享受2倍的快乐吧！"),
-            new Proposal(Trick.Triple,"三倍",3,5,100,"信用点收支和酒的度数都变为三倍。\n下一杯就会触发梵诡。","你喜欢浓一点的吧？！\n一起享受3倍的快乐吧！"),
+            new Proposal(Trick.Double,"双倍",1,2,100,"信用点收支和酒单度数翻倍，硬币换酒除外。\n梵每喝一杯，梵诡进度增加两格。","你喜欢浓一点的对吧？\n一起享受2倍的快乐吧！"),
+            new Proposal(Trick.Triple,"三倍",3,5,100,"信用点收支和酒单度数变三倍，硬币换酒除外。\n下一杯就会触发梵诡。","你喜欢浓一点的吧？！\n一起享受3倍的快乐吧！"),
             new Proposal(Trick.Water,"酒后水",1,2,50,"候选酒瓶中混入了水。\n喝下它，醉酒度减少 3 点。","你想要的就是这个对吧？\n给～你～水～！"),
             new Proposal(Trick.Spirit,"地狱生命之水",1,1,100,"地狱生命之水加入酒单。\n一杯就能让醉酒度增加 9 点。","你喜欢刺激的，对吧？\n打开地狱之门！"),
             new Proposal(Trick.Astar,"阿斯塔龙舌兰",4,5,200,"梵的醉酒度立即减半。\n新加的龙舌兰，度数等于她减半后的醉酒度。","来好好品尝我吧！"),
@@ -224,7 +224,7 @@ namespace SaturdayTrick
         {
             if(!CoinPending)return false;
             CoinPending=false;
-            cups[CoinCup]=Bottle.Get(Heads?30:40);
+            cups[CoinCup]=Bottle.Coin(Heads);
             weights[CoinCup]=1;
             known[CoinCup]=true;
             return true;
@@ -269,7 +269,7 @@ namespace SaturdayTrick
                 case Card.Bless:
                     weights[target] = (int)Math.Min(1000000L,(long)weights[target]*(p+1));
                     var side=Loc.T(target==0?"左":target==1?"中":"右");
-                    Notice=(Factor>1 ? Loc.F("全局 ×{0}   ",Factor) : "") +
+                    Notice=(DrinkFactor(cups[target])>1 ? Loc.F("全局 ×{0}   ",Factor) : "") +
                         Loc.F("{0}杯祝福 ×{1}",side,weights[target]);
                     break;
                 case Card.Clock:

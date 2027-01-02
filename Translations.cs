@@ -8,6 +8,16 @@ namespace SaturdayTrick
         internal static readonly Dictionary<string, (string Traditional, string English)> Catalog =
             new Dictionary<string, (string, string)>
         {
+            { "硬币换酒", ("硬幣換酒", "Coin") },
+            { "酒单与卡级", ("酒單與卡級", "Drinks & levels") },
+            { "本轮酒单", ("本輪酒單", "Round drinks") },
+            { "选酒时的顺序，洗杯后位置已打乱", ("選酒時的順序，洗杯後位置已打亂", "Original selection order. The cups have been shuffled.") },
+            { "酒诡卡等级", ("酒詭卡等級", "Card levels") },
+            { "需醉酒度 {0}", ("需醉酒度 {0}", "Needs {0} intoxication") },
+            { "生效 Lv.{0}", ("生效 Lv.{0}", "Active Lv.{0}") },
+            { "未解锁", ("未解鎖", "Locked") },
+            { "被动", ("被動", "Passive") },
+            { "酒单与卡级 · 悬停", ("酒單與卡級 · 懸停", "Drinks & levels · Hover") },
             // DEMON'S SHOT
             { "音乐磁带 - DEMON'S SHOT（完好）", ("音樂錄音帶 - DEMON'S SHOT（完好）", "Music Cassette - DEMON'S SHOT (Pristine)") },
             { "音乐磁带 - DEMON'S SHOT（受损）", ("音樂錄音帶 - DEMON'S SHOT（受損）", "Music Cassette - DEMON'S SHOT (Damaged)") },
@@ -268,10 +278,10 @@ namespace SaturdayTrick
             { "咦？开瓶器呢？\n……亲爱的，你这里收过一把开瓶器吗？", ("咦？開瓶器呢？\n……親愛的，你這裡收過一把開瓶器嗎？", "Huh? Where's the bottle opener?\n…Darling, has anyone ever pawned one here?") },
             // FemmeRules
             { "双倍", ("雙倍", "Double") },
-            { "信用点收支、酒的度数都翻倍。\n梵每喝一杯，梵诡进度增加两格。", ("信用點收支、酒的度數都翻倍。\n梵每喝一杯，梵詭進度增加兩格。", "Double all payouts, costs and drink strengths.\nEach glass Femme drinks fills two trick slots.") },
+            { "信用点收支和酒单度数翻倍，硬币换酒除外。\n梵每喝一杯，梵诡进度增加两格。", ("信用點收支和酒單度數翻倍，硬幣換酒除外。\n梵每喝一杯，梵詭進度增加兩格。", "Double payouts, costs and drinks except coin swaps.\nEach glass Femme drinks fills two trick slots.") },
             { "你喜欢浓一点的对吧？\n一起享受2倍的快乐吧！", ("你喜歡濃一點的對吧？\n一起享受2倍的快樂吧！", "You like it strong, right?\nLet's have twice the fun!") },
             { "三倍", ("三倍", "Triple") },
-            { "信用点收支和酒的度数都变为三倍。\n下一杯就会触发梵诡。", ("信用點收支和酒的度數都變為三倍。\n下一杯就會觸發梵詭。", "Triple all payouts, costs and drink strengths.\nFemme's next glass triggers a trick.") },
+            { "信用点收支和酒单度数变三倍，硬币换酒除外。\n下一杯就会触发梵诡。", ("信用點收支和酒單度數變三倍，硬幣換酒除外。\n下一杯就會觸發梵詭。", "Triple payouts, costs and drinks except coin swaps.\nFemme's next glass triggers a trick.") },
             { "你喜欢浓一点的吧？！\n一起享受3倍的快乐吧！", ("你喜歡濃一點的吧？！\n一起享受3倍的快樂吧！", "You like it strong, right?!\nLet's triple the fun!") },
             { "酒后水", ("酒後水", "Water Chaser") },
             { "候选酒瓶中混入了水。\n喝下它，醉酒度减少 3 点。", ("候選酒瓶中混入了水。\n喝下它，醉酒度減少 3 點。", "Water joins the lineup.\nDrink it to lower your buzz by 3.") },

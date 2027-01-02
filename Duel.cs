@@ -77,6 +77,26 @@ namespace SaturdayTrick
         private readonly bool[] known = new bool[3];
         private readonly int[] weights = new int[3];
         public Bottle At(int i) => rack[i];
+
+        // Only read the unshuffled rack. Never reveal or reconstruct the cup mapping.
+        internal string RoundBottle(int i)
+        {
+            var bottle=rack[i];
+            return bottle.Name+"  "+Strength(bottle,1).ToString("+0;-0;0");
+        }
+
+        internal string RankInfo(Card card)
+        {
+            if(Tricks.Passive(card))return Loc.T("被动");
+            int rank=Powers.Unlocked(card);
+            if(rank==0)return Loc.T("未解锁");
+            int active=Power(card);
+            string level=rank==4 ? "MAX" : "Lv."+rank;
+            if(Player<Need(card))return level+"  "+Loc.F("需醉酒度 {0}",Need(card));
+            return active==rank ? level : level+"  "+Loc.F("生效 Lv.{0}",active);
+        }
+
+        internal string RackHint => Phase==Stage.Bottles ? Loc.T("本轮酒单") : Loc.T("选酒时的顺序，洗杯后位置已打乱");
         public int RackKey => (rack[0].Id*128 + rack[1].Id)*128 + rack[2].Id;
         public int Points { get; private set; }
         public int Matches { get; private set; }
@@ -236,16 +256,18 @@ namespace SaturdayTrick
         public int StrengthAt(int i) => !StrengthKnown(i) ? 0 : Phase==Stage.Bottles ? Strength(rack[i],1) : Pour(i);
         internal string CupFormula(int i)
         {
-            if (!StrengthKnown(i) || Phase==Stage.Bottles || (Factor==1 && weights[i]==1)) return "";
-            string global = Factor>1 ? " ×"+Factor : "";
+            if (!StrengthKnown(i) || Phase==Stage.Bottles) return "";
+            int factor=DrinkFactor(cups[i]);
+            if(factor==1 && weights[i]==1)return cups[i].FromCoin ? Loc.T("硬币换酒")+" "+Pour(i).ToString("+0;-0;0") : "";
+            string global = factor>1 ? " ×"+factor : "";
             string local = weights[i]>1 ? " ×"+weights[i] : "";
-            string op=(long)cups[i].Degree*Factor*weights[i]>99 ? " → " : " = ";
+            string op=(long)cups[i].Degree*factor*weights[i]>99 ? " → " : " = ";
             return $"{cups[i].Degree}{global}{local}{op}{Pour(i)}";
         }
-        internal string CoinPreview => (Heads ? Loc.T("天堂   水   −3") : Loc.T("地狱   生命之水   +9")) +
-            (Factor==1 ? "" : $" ×{Factor} = {(Heads ? -3 : 9)*Factor}");
+        internal string CoinPreview => Heads ? Loc.T("天堂   水   −3") : Loc.T("地狱   生命之水   +9");
         public string GlassName(int i) => !Visible(i) ? Loc.T("？") : VisibleBottle(i).Name + " " + StrengthAt(i);
-        private int Strength(Bottle bottle,int weight) => (int)Math.Min(99L,(long)bottle.Degree*Factor*weight);
+        private int DrinkFactor(Bottle bottle) => bottle.FromCoin ? 1 : Factor;
+        private int Strength(Bottle bottle,int weight) => (int)Math.Min(99L,(long)bottle.Degree*DrinkFactor(bottle)*weight);
         private int Pour(int i) => Strength(cups[i],weights[i]);
 
         private int PlayerPour(int i)

@@ -311,6 +311,37 @@ namespace SaturdayTrick
             else Text(T("信用点不足")+" · "+d.MirrorPrice,1280,937,620,100,29,Muted);
         }
 
+        void Guide(BarDuel state)
+        {
+            var d=state.Match;
+            // Keep the shuffled cups in view without making them clickable.
+            if(d.Phase==Stage.Cups) Rack(state);
+            Parts.RemoveAll(p=>p.Action!=BarMove.None);
+            Art("box",345,523,656,1000);
+            Art("stripe",345,81,462,47);
+            Text(T("本轮酒单")+"   ·   "+d.Round,345,79,408,42,28,Black);
+            for(int i=0;i<3;i++)
+            {
+                int y=155+i*78;
+                var bottle=d.At(i);
+                Parts.Add(new Part{Bottle=bottle.Id,X=87,Y=y,W=33,H=72,Tint=0xffffffff});
+                Text(d.RoundBottle(i),261,y,292,44,24);
+                if(bottle.Gift!=Card.None)Text(Tricks.Name(bottle.Gift),517,y,213,43,22,Gold);
+            }
+            if(d.Phase==Stage.Cups)Text(d.RackHint,345,376,590,39,21,Gold);
+            Text(T("酒诡卡等级"),345,433,560,44,27,Pink);
+            for(int i=0;i<12;i++)
+            {
+                var card=(Card)(i+1);
+                int x=195+i/6*300,y=508+i%6*77;
+                Art("card"+(i+1),x-115,y,36,64);
+                Text(Tricks.Name(card),x+27,y-15,228,33,23);
+                Text(d.RankInfo(card),x+27,y+15,228,32,20,
+                    Tricks.Passive(card) || d.Powers.Unlocked(card)==0 ? Muted : Mint);
+            }
+            Button(Duel.Back,345,965,280,BarMove.Close);
+        }
+
         void RoomChoice(string title,int x,BarMove action)
         {
             Brush(hot==action,x,887,472,78);
@@ -328,6 +359,7 @@ namespace SaturdayTrick
             Art("stage",960,540,1920,1080);
             Score(d,cash,film);
             if (film!=null && film.Busy) { Animate(state,cash,film);return; }
+            if (state.Guide) { Guide(state);return; }
             if (state.Cards) { Hand(state,cash);return; }
             if (state.Help)
             {
@@ -367,6 +399,7 @@ namespace SaturdayTrick
             Rack(state);
             if (d.Phase==Stage.Bottles || d.Phase==Stage.Cups)
             {
+                Button(T("酒单与卡级"),1775,628,268,BarMove.Guide);
                 string caption=F("查看手牌（{0}）",d.Hand.Count);
                 Brush(state.CanUseHand && hot==BarMove.Hand,1790,523,254,84);
                 Text(caption,1790,522,228,64,29,state.CanUseHand?White:0xff9a8996);

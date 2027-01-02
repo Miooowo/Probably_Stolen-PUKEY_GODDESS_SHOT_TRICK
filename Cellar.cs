@@ -63,8 +63,15 @@ namespace SaturdayTrick
         public readonly Card Gift;
         public string Key => "pgst_bottle_" + Id.ToString("D3");
         public bool Strong => Degree >= 5;
-        private Bottle(int id, string name, int degree, Card gift = Card.None)
-        { Id = id; nameKey = name; Degree = degree; Gift = gift; }
+        internal readonly bool FromCoin;
+        private Bottle(int id, string name, int degree, Card gift = Card.None, bool fromCoin = false)
+        { Id = id; nameKey = name; Degree = degree; Gift = gift; FromCoin=fromCoin; }
+
+        internal static Bottle Coin(bool heads)
+        {
+            var drink=Get(heads?30:40);
+            return new Bottle(drink.Id,drink.nameKey,drink.Degree,fromCoin:true);
+        }
 
         public static Bottle Get(int id, int astar = 0)
         {

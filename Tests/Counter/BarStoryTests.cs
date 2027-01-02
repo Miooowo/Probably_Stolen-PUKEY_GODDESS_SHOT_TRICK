@@ -144,6 +144,7 @@ static partial class Program
         {
             Locale.current="zh-CN";
             Fresh(0);
+            CheckVisitProperties(Fresh);
             TestBalanceRoutes(Fresh);
             Fresh(0);
             Check(ModHelper.cards.Count==0,"F9 card list hidden at shop");

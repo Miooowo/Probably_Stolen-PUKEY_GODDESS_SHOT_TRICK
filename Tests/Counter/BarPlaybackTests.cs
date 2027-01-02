@@ -30,17 +30,17 @@ static partial class Program
                 "global and local multipliers labelled separately");
             Check(Choose(BarMove.Card,0) && Choose(BarMove.Pick,0),"coin on left glass");
             d.Heads=water;
-            int value=water?-9:27;
+            int value=water?-3:9;
             board.Draw(state,0);
-            Check(board.Parts.Any(p=>p.Text==d.CoinPreview && p.Text.EndsWith("×3 = "+value)) &&
-                Choose(BarMove.Stop) && d.StrengthAt(0)==value && d.StrengthAt(1)==45,"only global multiplier on coin");
+            Check(board.Parts.Any(p=>p.Text==d.CoinPreview && !p.Text.Contains("×") && p.Text.EndsWith(water?"−3":"+9")) &&
+                Choose(BarMove.Stop) && d.StrengthAt(0)==value && d.StrengthAt(1)==45,"coin clears old multipliers");
             board.Draw(state,0);
-            Check(board.Parts.Any(p=>p.X==774 && p.Text==(water?"-3 ×3 = -9":"9 ×3 = 27")) &&
+            Check(board.Parts.Any(p=>p.X==774 && p.Text==Loc.T("硬币换酒")+(water?" -3":" +9")) &&
                 board.Parts.Any(p=>p.X==960 && p.Text=="5 ×3 ×3 = 45") && Choose(BarMove.Pick,0) &&
                 d.Player==22+value && d.StrengthAt(1)==45 && d.StrengthAt(2)==15 && d.Guest==65,
                 "display agrees with actual gain, adjacent glasses unaffected");
         }
-        Console.WriteLine("PASS bar cup math: left -9 or 27, middle 45, right 15, hidden identities.");
+        Console.WriteLine("PASS bar cup math: left -3 or 9, middle 45, right 15, hidden identities.");
     }
 
     static void TestPassiveHand()

@@ -139,6 +139,7 @@ static partial class Program
 
     static void TestSearch()
     {
+        ForAll("tape.search-threshold",(roll,r)=>Check(DemonsShot.FindsTape(roll)==(roll<666),"fixed odds"),100000);
         Check(Enumerable.Range(0,100000).Count(DemonsShot.FindsTape)==666 &&
               DemonsShot.FindsTape(665) && !DemonsShot.FindsTape(666),"exact 0.666 percent");
         DemonsShot.TestRolls=0;
